@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -79,14 +80,6 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
 
     MaterialTheme {
         Scaffold(
-            floatingActionButton = {
-                ExtendedFloatingActionButton(
-                    onClick = { section = Section.OPERATIONS },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("Добавить операцию") }
-                )
-            },
-            floatingActionButtonPosition = FabPosition.Center,
             topBar = { TopAppBar(
                 title = { Column {
                     Text("ПСРД")
@@ -111,6 +104,7 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
                 }
             ) },
             bottomBar = {
+                var moreExpanded by remember { mutableStateOf(false) }
                 NavigationBar {
                     listOf(Section.HOME, Section.OPERATIONS, Section.CALENDAR, Section.ANALYTICS).forEach { item ->
                         val icon = when (item) {
@@ -123,8 +117,19 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
                             selected = section == item,
                             onClick = { section = item },
                             icon = { Icon(icon, contentDescription = item.title) },
-                            label = { Text(item.title, maxLines = 1) }
+                            label = { Text(item.title, maxLines = 1, softWrap = false) }
                         )
+                    }
+                    NavigationBarItem(
+                        selected = section in listOf(Section.PLAN, Section.DIRECTORY, Section.DEBTS, Section.GOALS, Section.BUDGETS, Section.RECEIPTS),
+                        onClick = { moreExpanded = true },
+                        icon = { Icon(Icons.Default.MoreHoriz, contentDescription = "Ещё") },
+                        label = { Text("Ещё", maxLines = 1) }
+                    )
+                    DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
+                        listOf(Section.PLAN, Section.DIRECTORY, Section.DEBTS, Section.GOALS, Section.BUDGETS, Section.RECEIPTS).forEach { item ->
+                            DropdownMenuItem(text = { Text(item.title) }, onClick = { section = item; moreExpanded = false })
+                        }
                     }
                 }
             }
@@ -268,7 +273,7 @@ private fun OperationsScreen(
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         Text("История операций", style = MaterialTheme.typography.titleLarge)
         if (entries.isEmpty()) EmptyHint("История пока пустая") else
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(entries, key = { it.id }) { EntryRow(it, { vm.delete(it.id) }, true) }
             }
     }
@@ -351,14 +356,14 @@ private fun DebtsScreen(modifier: Modifier, debts: List<FinanceDebt>, vm: Financ
             }
         }
         if (debts.isEmpty()) EmptyHint("Долгов и обязательств пока нет. Добавляй только свои.")
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(debts, key = { it.id }) { debt ->
                 var payDialog by remember { mutableStateOf(false) }
                 var payment by remember { mutableStateOf("") }
                 Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(debt.name, style = MaterialTheme.typography.titleMedium)
                     if (debt.creditor.isNotBlank()) Text(debt.creditor)
-                    Text("Остаток: \${money(debt.remainingAmountMinor)}")
+                    Text("Остаток: ${money(debt.remainingAmountMinor)}")
                     debt.paymentDay?.let { Text("День платежа: $it") }
                     if (debt.note.isNotBlank()) Text(debt.note, style = MaterialTheme.typography.bodySmall)
                     if (debt.remainingAmountMinor > 0) OutlinedButton(onClick = { payDialog = true }) { Text("Внести платёж") }
@@ -366,7 +371,7 @@ private fun DebtsScreen(modifier: Modifier, debts: List<FinanceDebt>, vm: Financ
                 } }
                 if (payDialog) AlertDialog(
                     onDismissRequest = { payDialog = false },
-                    title = { Text("Погашение: \${debt.name}") },
+                    title = { Text("Погашение: ${debt.name}") },
                     text = { OutlinedTextField(payment, { payment = it }, label = { Text("Сумма платежа, ₽") }) },
                     confirmButton = { TextButton(onClick = { vm.payDebt(debt, payment, onError); payDialog = false }) { Text("Провести") } },
                     dismissButton = { TextButton(onClick = { payDialog = false }) { Text("Отмена") } }
@@ -400,23 +405,23 @@ private fun GoalsScreen(modifier: Modifier, goals: List<FinanceGoal>, vm: Financ
             Button(onClick = { show = true }) { Icon(Icons.Default.Add, null); Text("Добавить") }
         }
         if (goals.isEmpty()) EmptyHint("Целей пока нет. Создай цель и укажи сумму.")
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(goals, key = { it.id }) { goal ->
                 var contributionDialog by remember { mutableStateOf(false) }
                 var contribution by remember { mutableStateOf("") }
                 Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(goal.name, style = MaterialTheme.typography.titleMedium)
-                    Text("Нужно накопить: \${money(goal.targetAmountMinor)}")
+                    Text("Нужно накопить: ${money(goal.targetAmountMinor)}")
                     LinearProgressIndicator(
                         progress = { (goal.savedAmountMinor.toFloat() / goal.targetAmountMinor.coerceAtLeast(1)).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text("Накоплено: \${money(goal.savedAmountMinor)}")
+                    Text("Накоплено: ${money(goal.savedAmountMinor)}")
                     OutlinedButton(onClick = { contributionDialog = true }) { Text("Добавить к накоплениям") }
                 } }
                 if (contributionDialog) AlertDialog(
                     onDismissRequest = { contributionDialog = false },
-                    title = { Text("Пополнение цели: \${goal.name}") },
+                    title = { Text("Пополнение цели: ${goal.name}") },
                     text = { OutlinedTextField(contribution, { contribution = it }, label = { Text("Сумма, ₽") }) },
                     confirmButton = { TextButton(onClick = { vm.addGoalSavings(goal, contribution, onError); contributionDialog = false }) { Text("Добавить") } },
                     dismissButton = { TextButton(onClick = { contributionDialog = false }) { Text("Отмена") } }
@@ -463,11 +468,14 @@ private fun PlanScreen(modifier: Modifier, plans: List<PlannedPayment>, recurrin
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("План доходов и расходов", style = MaterialTheme.typography.titleLarge)
-            Button(onClick = { show = true }) { Icon(Icons.Default.Add, null); Text("Добавить") }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = { recurringDialog = true }) { Text("Повтор") }
+                Button(onClick = { show = true }) { Icon(Icons.Default.Add, null); Text("Добавить") }
+            }
         }
         Text("Запланированные операции не меняют текущий баланс, пока ты не отметишь их выполненными.", style = MaterialTheme.typography.bodySmall)
         if (plans.isEmpty()) EmptyHint("План пока пуст. Добавь ожидаемый доход или будущий платёж.")
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(plans, key = { it.id }) { plan ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -605,7 +613,7 @@ private fun CalendarScreen(modifier: Modifier, entries: List<FinanceEntry>, plan
             SummaryTile("Расходы", money(expense), Modifier.weight(1f))
         }
         if (rows.isEmpty()) EmptyHint("В этом месяце операций и запланированных платежей нет")
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(rows, key = { "${it.first}-${it.second}" }) { row ->
                 ListItem(
                     headlineContent = { Text(row.second) },
