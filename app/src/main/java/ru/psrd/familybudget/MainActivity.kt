@@ -3,6 +3,9 @@ package ru.psrd.familybudget
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -98,6 +101,22 @@ private fun OverviewScreen(
     modifier: Modifier, balance: Long, entries: List<FinanceEntry>,
     accounts: List<FinanceAccount>, debts: List<FinanceDebt>, goals: List<FinanceGoal>, onAdd: () -> Unit
 ) {
+    val context = LocalContext.current
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                    writer.write("Дата;Тип;Название;Сумма;Комментарий\n")
+                    entries.sortedBy { it.occurredAt }.forEach { entry ->
+                        val date = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(entry.occurredAt))
+                        val kind = if (entry.kind == "INCOME") "Доход" else "Расход"
+                        writer.write(listOf(date, kind, entry.title, (entry.amountMinor / 100.0).toString(), entry.note)
+                            .joinToString(";") { csv(it) } + "\n")
+                    }
+                }
+            }
+        }
+    }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp)) {
@@ -116,6 +135,9 @@ private fun OverviewScreen(
             entries.take(5).forEach { EntryRow(it, {}, false) }
         Text("Финансовые цели: ${goals.size}", style = MaterialTheme.typography.titleMedium)
         Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Добавить доход или расход") }
+        OutlinedButton(onClick = { exportLauncher.launch("psrd-operations.csv") }, modifier = Modifier.fillMaxWidth()) {
+            Text("Экспортировать историю в CSV")
+        }
     }
 }
 
@@ -319,3 +341,8 @@ private fun EmptyHint(text: String) {
 
 private fun money(minor: Long): String =
     NumberFormat.getCurrencyInstance(Locale("ru", "RU")).format(minor / 100.0)
+
+private fun csv(value: String): String {
+    val quote = 34.toChar().toString()
+    return quote + value.replace(quote, quote + quote) + quote
+}
