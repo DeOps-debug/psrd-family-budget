@@ -50,9 +50,27 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("com.yandex.android:mobileads:8.7.1")
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+
+val downloadRussianTessdata by tasks.registering {
+    val modelFile = layout.projectDirectory.file("src/main/assets/tessdata/rus.traineddata")
+    outputs.file(modelFile)
+    doLast {
+        val target = modelFile.asFile
+        if (!target.exists()) {
+            target.parentFile.mkdirs()
+            java.net.URL("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/rus.traineddata").openStream().use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(downloadRussianTessdata) }
