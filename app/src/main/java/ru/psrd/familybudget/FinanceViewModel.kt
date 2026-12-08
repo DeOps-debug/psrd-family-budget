@@ -20,6 +20,7 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     val accounts = repository.accounts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val debts = repository.debts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val goals = repository.goals.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val plans = repository.plans.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun add(title: String, amount: String, income: Boolean, categoryId: String? = null, accountId: String? = null, note: String = "", onError: (String) -> Unit) {
         val minor = parseMoney(amount)
@@ -50,6 +51,17 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
             onError("Проверь название, сумму и день платежа (1–31)"); return
         }
         viewModelScope.launch { runCatching { repository.addDebt(name, creditor, minor, day, note) }.onFailure { onError("Не удалось сохранить обязательство") } }
+    }
+
+    fun addPlan(title: String, amount: String, income: Boolean, date: String, note: String, onError: (String) -> Unit) {
+        val minor = parseMoney(amount)
+        val dueAt = try { java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.ROOT).apply { isLenient = false }.parse(date)?.time } catch (_: Exception) { null }
+        if (title.isBlank() || minor == null || minor <= 0 || dueAt == null) { onError("Проверь название, сумму и дату в формате ДД.ММ.ГГГГ"); return }
+        viewModelScope.launch { runCatching { repository.addPlan(title, minor, if (income) "INCOME" else "EXPENSE", dueAt, note) }.onFailure { onError("Не удалось сохранить запланированную операцию") } }
+    }
+
+    fun markPlanPaid(plan: ru.psrd.familybudget.data.PlannedPayment, onError: (String) -> Unit) {
+        viewModelScope.launch { runCatching { repository.markPlanPaid(plan) }.onFailure { onError("Не удалось отметить платёж выполненным") } }
     }
 
     fun addGoal(name: String, target: String, onError: (String) -> Unit) {
