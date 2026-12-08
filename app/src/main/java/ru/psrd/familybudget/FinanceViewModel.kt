@@ -22,14 +22,15 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     val goals = repository.goals.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val plans = repository.plans.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun add(title: String, amount: String, income: Boolean, categoryId: String? = null, accountId: String? = null, note: String = "", onError: (String) -> Unit) {
+    fun add(title: String, amount: String, income: Boolean, categoryId: String? = null, accountId: String? = null, note: String = "", date: String = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.ROOT).format(java.util.Date()), onError: (String) -> Unit) {
         val minor = parseMoney(amount)
-        if (title.isBlank() || minor == null || minor <= 0) {
+        val occurredAt = try { java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.ROOT).apply { isLenient = false }.parse(date)?.time } catch (_: Exception) { null }
+        if (title.isBlank() || minor == null || minor <= 0 || occurredAt == null) {
             onError("Укажи название и положительную сумму (до двух знаков после запятой)")
             return
         }
         viewModelScope.launch {
-            runCatching { repository.add(title, minor, if (income) "INCOME" else "EXPENSE", categoryId, accountId, note) }
+            runCatching { repository.add(title, minor, if (income) "INCOME" else "EXPENSE", categoryId, accountId, note, occurredAt) }
                 .onFailure { onError("Не удалось сохранить операцию: проверь сумму и данные") }
         }
     }
