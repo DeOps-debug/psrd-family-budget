@@ -11,5 +11,8 @@ data class FinanceEntry(
     val kind: String,
     val occurredAt: Long,
     val updatedAt: Long,
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    val categoryId: String? = null,
+    val accountId: String? = null,
+    val note: String = ""
 )
