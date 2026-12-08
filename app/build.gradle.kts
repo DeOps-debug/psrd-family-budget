@@ -1,3 +1,5 @@
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -67,7 +69,7 @@ val downloadRussianTessdata by tasks.registering {
         val target = modelFile.asFile
         if (!target.exists()) {
             target.parentFile.mkdirs()
-            java.net.URL("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/rus.traineddata").openStream().use { input ->
+            URL("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/rus.traineddata").openStream().use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
             }
         }
