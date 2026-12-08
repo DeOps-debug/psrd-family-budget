@@ -119,6 +119,13 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(id: String) { viewModelScope.launch { repository.delete(id) } }
+    fun deleteCategory(id: String) { viewModelScope.launch { repository.deleteCategory(id) } }
+    fun deleteAccount(id: String) { viewModelScope.launch { repository.deleteAccount(id) } }
+    fun deleteDebt(id: String) { viewModelScope.launch { repository.deleteDebt(id) } }
+    fun deleteGoal(id: String) { viewModelScope.launch { repository.deleteGoal(id) } }
+    fun deletePlan(id: String) { viewModelScope.launch { repository.deletePlan(id) } }
+    fun deleteBudget(id: String) { viewModelScope.launch { repository.deleteBudget(id) } }
+    fun deleteRecurringRule(id: String) { viewModelScope.launch { repository.deleteRecurringRule(id) } }
 
     private fun parseSignedMoney(raw: String): Long? = try {
         raw.trim().replace(" ", "").replace(',', '.').toBigDecimalOrNull()
