@@ -79,10 +79,6 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
 
     MaterialTheme {
         Scaffold(
-            topBar = { TopAppBar(title = { Column {
-                Text("ПСРД")
-                Text("Семейный бюджет", style = MaterialTheme.typography.labelSmall)
-            } }) },
             floatingActionButton = {
                 ExtendedFloatingActionButton(
                     onClick = { section = Section.OPERATIONS },
