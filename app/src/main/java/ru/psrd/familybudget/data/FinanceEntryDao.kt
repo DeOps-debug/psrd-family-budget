@@ -14,6 +14,15 @@ interface FinanceEntryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entry: FinanceEntry)
 
+    @Query("SELECT * FROM finance_entries")
+    suspend fun allForBackup(): List<FinanceEntry>
+
+    @Query("DELETE FROM finance_entries")
+    suspend fun clearForRestore()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<FinanceEntry>)
+
     @Query("SELECT COALESCE(SUM(CASE WHEN kind = 'INCOME' THEN amountMinor ELSE -amountMinor END), 0) FROM finance_entries WHERE deleted = 0")
     fun observeBalance(): Flow<Long>
 
