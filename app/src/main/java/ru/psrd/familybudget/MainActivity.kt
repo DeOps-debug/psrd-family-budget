@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,6 +36,8 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Calendar
+import kotlinx.coroutines.launch
+import java.math.BigDecimal
 import java.util.concurrent.TimeUnit
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -55,7 +58,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Section(val title: String) {
-    HOME("Обзор"), OPERATIONS("Операции"), PLAN("План"), DIRECTORY("Справочники"), DEBTS("Долги"), GOALS("Цели"), ANALYTICS("Аналитика"), CALENDAR("Календарь"), BUDGETS("Бюджет")
+    HOME("Обзор"), OPERATIONS("Операции"), PLAN("План"), DIRECTORY("Справочники"), DEBTS("Долги"), GOALS("Цели"), ANALYTICS("Аналитика"), CALENDAR("Календарь"), BUDGETS("Бюджет"), RECEIPTS("Чеки")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,6 +95,7 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
                             Section.ANALYTICS -> Icons.Default.Assessment
                             Section.CALENDAR -> Icons.Default.CalendarMonth
                             Section.BUDGETS -> Icons.Default.Savings
+                            Section.RECEIPTS -> Icons.Default.QrCodeScanner
                         }
                         NavigationBarItem(
                             selected = section == item,
@@ -113,6 +117,7 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
                 Section.ANALYTICS -> AnalyticsScreen(Modifier.padding(padding), entries, categories)
                 Section.CALENDAR -> CalendarScreen(Modifier.padding(padding), entries, plans)
                 Section.BUDGETS -> BudgetScreen(Modifier.padding(padding), budgets, entries, categories, vm, { error = it })
+                Section.RECEIPTS -> ReceiptScreen(Modifier.padding(padding), vm, { error = it })
             }
             error?.let {
                 AlertDialog(onDismissRequest = { error = null },
@@ -689,4 +694,56 @@ private fun RecurringRuleDialog(vm: FinanceViewModel, onError: (String) -> Unit,
         confirmButton = { TextButton(onClick = { vm.addRecurring(title, amount, income, interval, count, date, note, onError); onDismiss() }) { Text("Создать") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
     )
+}
+
+
+@Composable
+private fun ReceiptScreen(modifier: Modifier, vm: FinanceViewModel, onError: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var result by remember { mutableStateOf<ReceiptScanResult?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var title by remember { mutableStateOf("Покупка по чеку") }
+    var amount by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date())) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            busy = true
+            result = null
+            scope.launch {
+                runCatching { ReceiptProcessor.scan(context, uri) }
+                    .onSuccess { scan ->
+                        result = scan
+                        scan.fiscalAmountMinor?.let { amount = BigDecimal.valueOf(it, 2).toPlainString() }
+                    }
+                    .onFailure { onError(it.message ?: "Не удалось распознать чек") }
+                busy = false
+            }
+        }
+    }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Сканирование чека", style = MaterialTheme.typography.headlineSmall)
+        Text("Выбери фотографию чека. ПСРД попробует прочитать QR-код и распознать русский текст прямо на устройстве.", style = MaterialTheme.typography.bodySmall)
+        Button(onClick = { picker.launch("image/*") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text(if (busy) "Распознаю чек…" else "Выбрать фото чека")
+        }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        result?.let { scan ->
+            Text("QR-код", style = MaterialTheme.typography.titleMedium)
+            Text(scan.qrText ?: "QR-код не найден на фотографии", style = MaterialTheme.typography.bodySmall)
+            Text(if (scan.fiscalAmountMinor != null) "Сумма из QR: ${money(scan.fiscalAmountMinor)}" else "Сумма из QR не извлечена — введи её вручную")
+            Text("Распознанный текст", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(scan.recognizedText, {}, modifier = Modifier.fillMaxWidth(), readOnly = true, minLines = 5)
+            HorizontalDivider()
+            Text("Проверь данные перед добавлением в расходы", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(title, { title = it }, label = { Text("Название операции") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(amount, { amount = it }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(date, { date = it }, label = { Text("Дата ДД.ММ.ГГГГ") }, modifier = Modifier.fillMaxWidth())
+            Button(onClick = {
+                vm.add(title, amount, false, null, null, "Добавлено по фото чека", date, onError)
+            }, enabled = amount.isNotBlank() && title.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                Text("Добавить расход")
+            }
+        }
+    }
 }
