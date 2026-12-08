@@ -13,18 +13,20 @@ object FinanceBackup {
     private const val VERSION = 3
 
     suspend fun export(context: Context, uri: Uri, database: PsrdDatabase) = withContext(Dispatchers.IO) {
-        val entries = database.financeEntryDao().allForBackup()
-        val refs = database.referenceDao()
-        val root = JSONObject()
-            .put("format", FORMAT)
-            .put("version", VERSION)
-            .put("createdAt", System.currentTimeMillis())
-            .put("entries", JSONArray().apply { entries.forEach { put(it.toJson()) } })
-            .put("categories", JSONArray().apply { refs.allCategories().forEach { put(it.toJson()) } })
-            .put("accounts", JSONArray().apply { refs.allAccounts().forEach { put(it.toJson()) } })
-            .put("debts", JSONArray().apply { refs.allDebts().forEach { put(it.toJson()) } })
-            .put("goals", JSONArray().apply { refs.allGoals().forEach { put(it.toJson()) } })
-            .put("plans", JSONArray().apply { refs.allPlans().forEach { put(it.toJson()) } })
+        val root = database.withTransaction {
+            val entries = database.financeEntryDao().allForBackup()
+            val refs = database.referenceDao()
+            JSONObject()
+                .put("format", FORMAT)
+                .put("version", VERSION)
+                .put("createdAt", System.currentTimeMillis())
+                .put("entries", JSONArray().apply { entries.forEach { put(it.toJson()) } })
+                .put("categories", JSONArray().apply { refs.allCategories().forEach { put(it.toJson()) } })
+                .put("accounts", JSONArray().apply { refs.allAccounts().forEach { put(it.toJson()) } })
+                .put("debts", JSONArray().apply { refs.allDebts().forEach { put(it.toJson()) } })
+                .put("goals", JSONArray().apply { refs.allGoals().forEach { put(it.toJson()) } })
+                .put("plans", JSONArray().apply { refs.allPlans().forEach { put(it.toJson()) } })
+        }
 
         val output = context.contentResolver.openOutputStream(uri) ?: error("Не удалось открыть файл для записи")
         output.bufferedWriter(Charsets.UTF_8).use { it.write(root.toString(2)) }
