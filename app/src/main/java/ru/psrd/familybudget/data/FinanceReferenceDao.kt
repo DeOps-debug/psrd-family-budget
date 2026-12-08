@@ -14,6 +14,8 @@ interface FinanceReferenceDao {
     suspend fun saveBudget(item: BudgetLimit)
     @Query("SELECT * FROM budget_limits")
     suspend fun allBudgets(): List<BudgetLimit>
+    @Query("DELETE FROM budget_limits WHERE id = :id")
+    suspend fun deleteBudget(id: String)
     @Query("DELETE FROM budget_limits")
     suspend fun clearBudgets()
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -25,6 +27,8 @@ interface FinanceReferenceDao {
     suspend fun saveRecurringRule(item: RecurringRule)
     @Query("SELECT * FROM recurring_rules")
     suspend fun allRecurringRules(): List<RecurringRule>
+    @Query("DELETE FROM recurring_rules WHERE id = :id")
+    suspend fun deleteRecurringRule(id: String)
     @Query("DELETE FROM recurring_rules")
     suspend fun clearRecurringRules()
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -40,6 +44,8 @@ interface FinanceReferenceDao {
 
     @Query("UPDATE planned_payments SET paid = 1, updatedAt = :updatedAt WHERE id = :id AND paid = 0")
     suspend fun markPlanPaid(id: String, updatedAt: Long): Int
+    @Query("DELETE FROM planned_payments WHERE id = :id")
+    suspend fun deletePlan(id: String)
 
     @Query("SELECT * FROM categories ORDER BY name COLLATE NOCASE")
     fun observeCategories(): Flow<List<FinanceCategory>>
