@@ -38,7 +38,8 @@ object FinanceBackup {
         val input = context.contentResolver.openInputStream(uri) ?: error("Не удалось открыть файл резервной копии")
         val root = input.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
         require(root.getString("format") == FORMAT) { "Это не файл резервной копии ПСРД" }
-        require(root.getInt("version") == VERSION) { "Версия резервной копии не поддерживается" }
+        val backupVersion = root.getInt("version")
+        require(backupVersion in 3..VERSION) { "Версия резервной копии не поддерживается" }
 
         val entries = root.getJSONArray("entries").items { FinanceEntry(
             id = it.getString("id"), title = it.getString("title"), amountMinor = it.getLong("amountMinor"),
@@ -68,11 +69,11 @@ object FinanceBackup {
             it.getLong("dueAt"), it.optString("note", ""), it.getBoolean("paid"), it.getLong("updatedAt")
         ) }
 
-        val budgets = root.getJSONArray("budgets").items { BudgetLimit(
+        val budgets = (root.optJSONArray("budgets") ?: JSONArray()).items { BudgetLimit(
             it.getString("id"), it.getString("name"), it.nullableString("categoryId"),
             it.getLong("amountMinor"), it.getString("period"), it.getLong("createdAt")
         ) }
-        val recurringRules = root.getJSONArray("recurringRules").items { RecurringRule(
+        val recurringRules = (root.optJSONArray("recurringRules") ?: JSONArray()).items { RecurringRule(
             it.getString("id"), it.getString("title"), it.getLong("amountMinor"), it.getString("kind"),
             it.getString("interval"), it.getInt("intervalCount"), it.getLong("nextRunAt"),
             it.nullableString("categoryId"), it.nullableString("accountId"), it.optString("note", ""),
