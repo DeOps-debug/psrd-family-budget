@@ -8,6 +8,15 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FinanceReferenceDao {
+    @Query("SELECT * FROM planned_payments ORDER BY paid ASC, dueAt ASC")
+    fun observePlans(): Flow<List<PlannedPayment>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun savePlan(item: PlannedPayment)
+
+    @Query("UPDATE planned_payments SET paid = 1, updatedAt = :updatedAt WHERE id = :id AND paid = 0")
+    suspend fun markPlanPaid(id: String, updatedAt: Long)
+
     @Query("SELECT * FROM categories ORDER BY name COLLATE NOCASE")
     fun observeCategories(): Flow<List<FinanceCategory>>
 
