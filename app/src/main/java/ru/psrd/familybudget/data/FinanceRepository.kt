@@ -1,25 +1,47 @@
 package ru.psrd.familybudget.data
 
-class FinanceRepository(private val dao: FinanceEntryDao) {
+import java.util.UUID
+
+class FinanceRepository(
+    private val dao: FinanceEntryDao,
+    private val referenceDao: FinanceReferenceDao
+) {
     val entries = dao.observeAll()
     val balance = dao.observeBalance()
+    val categories = referenceDao.observeCategories()
+    val accounts = referenceDao.observeAccounts()
+    val debts = referenceDao.observeDebts()
+    val goals = referenceDao.observeGoals()
 
-    suspend fun add(title: String, amountMinor: Long, kind: String) {
+    suspend fun add(title: String, amountMinor: Long, kind: String, categoryId: String?, accountId: String?, note: String) {
         require(title.isNotBlank())
         require(amountMinor > 0)
         require(kind == "INCOME" || kind == "EXPENSE")
         val now = System.currentTimeMillis()
-        dao.upsert(
-            FinanceEntry(
-                id = java.util.UUID.randomUUID().toString(),
-                title = title.trim(),
-                amountMinor = amountMinor,
-                kind = kind,
-                occurredAt = now,
-                updatedAt = now
-            )
-        )
+        dao.upsert(FinanceEntry(UUID.randomUUID().toString(), title.trim(), amountMinor, kind, now, now,
+            categoryId = categoryId, accountId = accountId, note = note.trim()))
     }
 
     suspend fun delete(id: String) = dao.softDelete(id, System.currentTimeMillis())
+
+    suspend fun addCategory(name: String, kind: String) {
+        require(name.isNotBlank() && (kind == "INCOME" || kind == "EXPENSE" || kind == "BOTH"))
+        referenceDao.saveCategory(FinanceCategory(UUID.randomUUID().toString(), name.trim(), kind))
+    }
+
+    suspend fun addAccount(name: String, openingBalanceMinor: Long) {
+        require(name.isNotBlank())
+        referenceDao.saveAccount(FinanceAccount(UUID.randomUUID().toString(), name.trim(), openingBalanceMinor))
+    }
+
+    suspend fun addDebt(name: String, creditor: String, amountMinor: Long, paymentDay: Int?, note: String) {
+        require(name.isNotBlank() && amountMinor > 0 && (paymentDay == null || paymentDay in 1..31))
+        val now = System.currentTimeMillis()
+        referenceDao.saveDebt(FinanceDebt(UUID.randomUUID().toString(), name.trim(), creditor.trim(), amountMinor, amountMinor, paymentDay, note.trim(), now))
+    }
+
+    suspend fun addGoal(name: String, targetMinor: Long) {
+        require(name.isNotBlank() && targetMinor > 0)
+        referenceDao.saveGoal(FinanceGoal(UUID.randomUUID().toString(), name.trim(), targetMinor))
+    }
 }
