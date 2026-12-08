@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,7 +42,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Section(val title: String) {
-    HOME("Обзор"), OPERATIONS("Операции"), PLAN("План"), DIRECTORY("Справочники"), DEBTS("Долги"), GOALS("Цели")
+    HOME("Обзор"), OPERATIONS("Операции"), PLAN("План"), DIRECTORY("Справочники"), DEBTS("Долги"), GOALS("Цели"), ANALYTICS("Аналитика")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,6 +74,7 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
                             Section.DIRECTORY -> Icons.Default.Category
                             Section.DEBTS -> Icons.Default.AccountBalanceWallet
                             Section.GOALS -> Icons.Default.Flag
+                            Section.ANALYTICS -> Icons.Default.Assessment
                         }
                         NavigationBarItem(
                             selected = section == item,
@@ -91,6 +93,7 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
                 Section.DIRECTORY -> DirectoryScreen(Modifier.padding(padding), categories, accounts, vm, { error = it })
                 Section.DEBTS -> DebtsScreen(Modifier.padding(padding), debts, vm, { error = it })
                 Section.GOALS -> GoalsScreen(Modifier.padding(padding), goals, vm, { error = it })
+                Section.ANALYTICS -> AnalyticsScreen(Modifier.padding(padding), entries, categories)
             }
             error?.let {
                 AlertDialog(onDismissRequest = { error = null },
@@ -452,4 +455,62 @@ private fun PlanScreen(modifier: Modifier, plans: List<PlannedPayment>, vm: Fina
         }) { Text("Сохранить") } },
         dismissButton = { TextButton(onClick = { show = false }) { Text("Отмена") } }
     )
+}
+
+
+@Composable
+private fun AnalyticsScreen(
+    modifier: Modifier,
+    entries: List<FinanceEntry>,
+    categories: List<FinanceCategory>
+) {
+    val income = entries.filter { it.kind == "INCOME" }.sumOf { it.amountMinor }
+    val expense = entries.filter { it.kind == "EXPENSE" }.sumOf { it.amountMinor }
+    val categoryNames = categories.associate { it.id to it.name }
+    val expenseGroups = entries.filter { it.kind == "EXPENSE" }
+        .groupBy { it.categoryId }
+        .map { (id, rows) -> (id?.let { categoryNames[it] } ?: "Без категории") to rows.sumOf { it.amountMinor } }
+        .sortedByDescending { it.second }
+    val incomeGroups = entries.filter { it.kind == "INCOME" }
+        .groupBy { it.categoryId }
+        .map { (id, rows) -> (id?.let { categoryNames[it] } ?: "Без категории") to rows.sumOf { it.amountMinor } }
+        .sortedByDescending { it.second }
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Аналитика", style = MaterialTheme.typography.headlineSmall)
+        Text("Сводка по всем сохранённым операциям", style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SummaryTile("Доходы", money(income), Modifier.weight(1f))
+            SummaryTile("Расходы", money(expense), Modifier.weight(1f))
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Разница доходов и расходов", style = MaterialTheme.typography.titleMedium)
+                Text(money(income - expense), style = MaterialTheme.typography.headlineMedium,
+                    color = if (income >= expense) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                Text("Это результат операций, без начальных остатков счетов", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Text("Расходы по категориям", style = MaterialTheme.typography.titleLarge)
+        if (expenseGroups.isEmpty()) EmptyHint("Пока нет расходов для анализа")
+        expenseGroups.forEach { (name, amount) ->
+            ListItem(
+                headlineContent = { Text(name) },
+                supportingContent = { Text(money(amount)) },
+                trailingContent = {
+                    val share = if (expense > 0) (amount * 100 / expense).coerceIn(0, 100).toInt() else 0
+                    Text("$share%")
+                }
+            )
+        }
+        Text("Доходы по категориям", style = MaterialTheme.typography.titleLarge)
+        if (incomeGroups.isEmpty()) EmptyHint("Пока нет доходов для анализа")
+        incomeGroups.forEach { (name, amount) ->
+            ListItem(headlineContent = { Text(name) }, supportingContent = { Text(money(amount)) })
+        }
+        Text("Операций учтено: ${entries.size}", style = MaterialTheme.typography.bodySmall)
+    }
 }
