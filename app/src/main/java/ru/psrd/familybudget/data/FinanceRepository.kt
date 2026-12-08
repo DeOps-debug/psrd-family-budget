@@ -1,13 +1,16 @@
 package ru.psrd.familybudget.data
 
 import java.util.UUID
+import kotlinx.coroutines.flow.combine
 
 class FinanceRepository(
     private val dao: FinanceEntryDao,
     private val referenceDao: FinanceReferenceDao
 ) {
     val entries = dao.observeAll()
-    val balance = dao.observeBalance()
+    val balance = combine(dao.observeBalance(), referenceDao.observeAccounts()) { operations, accounts ->
+        accounts.fold(operations) { total, account -> total + account.openingBalanceMinor }
+    }
     val categories = referenceDao.observeCategories()
     val accounts = referenceDao.observeAccounts()
     val debts = referenceDao.observeDebts()
