@@ -2,11 +2,11 @@ package ru.psrd.familybudget.data
 
 import java.util.UUID
 import kotlinx.coroutines.flow.combine
+import androidx.room.withTransaction
 
-class FinanceRepository(
-    private val dao: FinanceEntryDao,
-    private val referenceDao: FinanceReferenceDao
-) {
+class FinanceRepository(private val database: PsrdDatabase) {
+    private val dao = database.financeEntryDao()
+    private val referenceDao = database.referenceDao()
     val entries = dao.observeAll()
     val balance = combine(dao.observeBalance(), referenceDao.observeAccounts()) { operations, accounts ->
         accounts.fold(operations) { total, account -> total + account.openingBalanceMinor }
@@ -50,14 +50,15 @@ class FinanceRepository(
         referenceDao.savePlan(PlannedPayment(UUID.randomUUID().toString(), title.trim(), amountMinor, kind, dueAt, note.trim(), false, now))
     }
 
-    suspend fun markPlanPaid(plan: PlannedPayment) {
-        if (plan.paid) return
-        val now = System.currentTimeMillis()
-        val changed = referenceDao.markPlanPaid(plan.id, now)
-        if (changed > 0) dao.upsert(FinanceEntry(UUID.randomUUID().toString(), plan.title, plan.amountMinor, plan.kind, now, now, note = plan.note))
+    suspend fun markPlanPaid(plan: PlannedPayment) = database.withTransaction {
+        if (!plan.paid) {
+            val now = System.currentTimeMillis()
+            val changed = referenceDao.markPlanPaid(plan.id, now)
+            if (changed > 0) dao.upsert(FinanceEntry(UUID.randomUUID().toString(), plan.title, plan.amountMinor, plan.kind, now, now, note = plan.note))
+        }
     }
 
-    suspend fun payDebt(debt: FinanceDebt, amountMinor: Long) {
+    suspend fun payDebt(debt: FinanceDebt, amountMinor: Long) = database.withTransaction {
         require(amountMinor > 0 && amountMinor <= debt.remainingAmountMinor)
         val now = System.currentTimeMillis()
         val changed = referenceDao.reduceDebt(debt.id, amountMinor, now)
