@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,6 +34,7 @@ import ru.psrd.familybudget.data.*
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -42,7 +45,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Section(val title: String) {
-    HOME("Обзор"), OPERATIONS("Операции"), PLAN("План"), DIRECTORY("Справочники"), DEBTS("Долги"), GOALS("Цели"), ANALYTICS("Аналитика")
+    HOME("Обзор"), OPERATIONS("Операции"), PLAN("План"), DIRECTORY("Справочники"), DEBTS("Долги"), GOALS("Цели"), ANALYTICS("Аналитика"), CALENDAR("Календарь"), BUDGETS("Бюджет")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,6 +60,8 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
     val debts by vm.debts.collectAsState()
     val goals by vm.goals.collectAsState()
     val plans by vm.plans.collectAsState()
+    val budgets by vm.budgets.collectAsState()
+    val recurringRules by vm.recurringRules.collectAsState()
 
     MaterialTheme {
         Scaffold(
@@ -75,6 +80,8 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
                             Section.DEBTS -> Icons.Default.AccountBalanceWallet
                             Section.GOALS -> Icons.Default.Flag
                             Section.ANALYTICS -> Icons.Default.Assessment
+                            Section.CALENDAR -> Icons.Default.CalendarMonth
+                            Section.BUDGETS -> Icons.Default.Savings
                         }
                         NavigationBarItem(
                             selected = section == item,
@@ -89,11 +96,13 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
             when (section) {
                 Section.HOME -> OverviewScreen(Modifier.padding(padding), balance, entries, accounts, debts, goals, { section = Section.OPERATIONS }, { uri -> vm.exportBackup(uri) { error = it } }, { uri -> vm.restoreBackup(uri) { error = it } })
                 Section.OPERATIONS -> OperationsScreen(Modifier.padding(padding), entries, categories, accounts, vm, { error = it })
-                Section.PLAN -> PlanScreen(Modifier.padding(padding), plans, vm, { error = it })
+                Section.PLAN -> PlanScreen(Modifier.padding(padding), plans, recurringRules, vm, { error = it })
                 Section.DIRECTORY -> DirectoryScreen(Modifier.padding(padding), categories, accounts, vm, { error = it })
                 Section.DEBTS -> DebtsScreen(Modifier.padding(padding), debts, vm, { error = it })
                 Section.GOALS -> GoalsScreen(Modifier.padding(padding), goals, vm, { error = it })
                 Section.ANALYTICS -> AnalyticsScreen(Modifier.padding(padding), entries, categories)
+                Section.CALENDAR -> CalendarScreen(Modifier.padding(padding), entries, plans)
+                Section.BUDGETS -> BudgetScreen(Modifier.padding(padding), budgets, entries, categories, vm, { error = it })
             }
             error?.let {
                 AlertDialog(onDismissRequest = { error = null },
@@ -300,7 +309,10 @@ private fun DebtsScreen(modifier: Modifier, debts: List<FinanceDebt>, vm: Financ
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Обязательства", style = MaterialTheme.typography.titleLarge)
-            Button(onClick = { show = true }) { Icon(Icons.Default.Add, null); Text("Добавить") }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { recurringDialog = true }) { Text("Повторение") }
+                Button(onClick = { show = true }) { Icon(Icons.Default.Add, null); Text("Добавить") }
+            }
         }
         if (debts.isEmpty()) EmptyHint("Долгов и обязательств пока нет. Добавляй только свои.")
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -404,8 +416,9 @@ private fun csv(value: String): String {
 
 
 @Composable
-private fun PlanScreen(modifier: Modifier, plans: List<PlannedPayment>, vm: FinanceViewModel, onError: (String) -> Unit) {
+private fun PlanScreen(modifier: Modifier, plans: List<PlannedPayment>, recurringRules: List<RecurringRule>, vm: FinanceViewModel, onError: (String) -> Unit) {
     var show by remember { mutableStateOf(false) }
+    var recurringDialog by remember { mutableStateOf(false) }
     var kind by remember { mutableStateOf("Расход") }
     var title by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
@@ -434,6 +447,14 @@ private fun PlanScreen(modifier: Modifier, plans: List<PlannedPayment>, vm: Fina
                     }
                 }
             }
+        }
+    }
+    if (recurringDialog) RecurringRuleDialog(vm, onError, { recurringDialog = false })
+    if (recurringRules.isNotEmpty()) {
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        Text("Повторяющиеся операции", style = MaterialTheme.typography.titleLarge)
+        recurringRules.forEach { rule ->
+            ListItem(headlineContent = { Text(rule.title) }, supportingContent = { Text("${money(rule.amountMinor)} · ${when(rule.interval) { "DAY" -> "каждые дни"; "WEEK" -> "каждые недели"; "MONTH" -> "каждые месяцы"; else -> "каждые годы" }} · следующая дата ${SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date(rule.nextRunAt))}") }, trailingContent = { Text(if (rule.active) "Вкл." else "Выкл.") })
         }
     }
     if (show) AlertDialog(
@@ -513,4 +534,148 @@ private fun AnalyticsScreen(
         }
         Text("Операций учтено: ${entries.size}", style = MaterialTheme.typography.bodySmall)
     }
+}
+
+
+@Composable
+private fun CalendarScreen(modifier: Modifier, entries: List<FinanceEntry>, plans: List<PlannedPayment>) {
+    var monthOffset by remember { mutableIntStateOf(0) }
+    val bounds = remember(monthOffset) {
+        val start = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            add(Calendar.MONTH, monthOffset)
+        }
+        val end = (start.clone() as Calendar).apply { add(Calendar.MONTH, 1) }
+        start.timeInMillis to end.timeInMillis
+    }
+    val monthTitle = remember(monthOffset) {
+        SimpleDateFormat("LLLL yyyy", Locale("ru")).format(Date(bounds.first)).replaceFirstChar { it.uppercase(Locale("ru")) }
+    }
+    val monthEntries = entries.filter { it.occurredAt >= bounds.first && it.occurredAt < bounds.second }
+    val monthPlans = plans.filter { !it.paid && it.dueAt >= bounds.first && it.dueAt < bounds.second }
+    val rows = (monthEntries.map { Triple(it.occurredAt, it.title, if (it.kind == "INCOME") it.amountMinor else -it.amountMinor) } +
+        monthPlans.map { Triple(it.dueAt, "План: " + it.title, if (it.kind == "INCOME") it.amountMinor else -it.amountMinor) }).sortedBy { it.first }
+    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Календарь операций", style = MaterialTheme.typography.headlineSmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { monthOffset-- }) { Text("‹") }
+            Text(monthTitle, style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = { monthOffset++ }) { Text("›") }
+        }
+        val income = rows.filter { it.third > 0 }.sumOf { it.third }
+        val expense = rows.filter { it.third < 0 }.sumOf { -it.third }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SummaryTile("Доходы", money(income), Modifier.weight(1f))
+            SummaryTile("Расходы", money(expense), Modifier.weight(1f))
+        }
+        if (rows.isEmpty()) EmptyHint("В этом месяце операций и запланированных платежей нет")
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(rows, key = { "${it.first}-${it.second}" }) { row ->
+                ListItem(
+                    headlineContent = { Text(row.second) },
+                    supportingContent = { Text(SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date(row.first))) },
+                    trailingContent = { Text((if (row.third >= 0) "+" else "−") + money(kotlin.math.abs(row.third)), color = if (row.third >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BudgetScreen(
+    modifier: Modifier,
+    budgets: List<BudgetLimit>,
+    entries: List<FinanceEntry>,
+    categories: List<FinanceCategory>,
+    vm: FinanceViewModel,
+    onError: (String) -> Unit
+) {
+    var show by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var categoryId by remember { mutableStateOf<String?>(null) }
+    var period by remember { mutableStateOf("MONTH") }
+    val now = Calendar.getInstance()
+    val monthStart = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+    val weekStart = Calendar.getInstance().apply {
+        firstDayOfWeek = Calendar.MONDAY
+        set(Calendar.DAY_OF_WEEK, Calendar.MONDAY); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Бюджеты и лимиты", style = MaterialTheme.typography.titleLarge)
+            Button(onClick = { show = true }) { Icon(Icons.Default.Add, null); Text("Лимит") }
+        }
+        Text("Расходы за текущий период сравниваются с установленными лимитами.", style = MaterialTheme.typography.bodySmall)
+        if (budgets.isEmpty()) EmptyHint("Лимитов пока нет. Создай первый бюджет.")
+        budgets.forEach { budget ->
+            val start = if (budget.period == "WEEK") weekStart else monthStart
+            val spent = entries.filter { it.kind == "EXPENSE" && it.occurredAt >= start && (budget.categoryId == null || it.categoryId == budget.categoryId) }
+                .sumOf { it.amountMinor }
+            val ratio = spent.toDouble() / budget.amountMinor.toDouble()
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(budget.name, style = MaterialTheme.typography.titleMedium)
+                    Text((budget.categoryId?.let { id -> categories.firstOrNull { it.id == id }?.name } ?: "Все категории") + " · " + if (budget.period == "WEEK") "Неделя" else "Месяц")
+                    Text("Потрачено: ${money(spent)} из ${money(budget.amountMinor)}")
+                    LinearProgressIndicator(progress = { ratio.coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth(), color = if (ratio > 1) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                    Text(if (ratio > 1) "Превышение на ${money(spent - budget.amountMinor)}" else "Осталось ${money(budget.amountMinor - spent)}", color = if (ratio > 1) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+    if (show) AlertDialog(
+        onDismissRequest = { show = false },
+        title = { Text("Новый лимит") },
+        text = { Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text("Название бюджета") }, singleLine = true)
+            OutlinedTextField(amount, { amount = it }, label = { Text("Сумма лимита, ₽") }, singleLine = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(period == "MONTH", { period = "MONTH" }, label = { Text("Месяц") })
+                FilterChip(period == "WEEK", { period = "WEEK" }, label = { Text("Неделя") })
+            }
+            Text("Категория (необязательно)", style = MaterialTheme.typography.labelLarge)
+            FilterChip(categoryId == null, { categoryId = null }, label = { Text("Все расходы") })
+            categories.filter { it.kind != "INCOME" }.forEach { category ->
+                FilterChip(categoryId == category.id, { categoryId = category.id }, label = { Text(category.name) })
+            }
+        } },
+        confirmButton = { TextButton(onClick = { vm.addBudget(name, categoryId, amount, period, onError); show = false }) { Text("Сохранить") } },
+        dismissButton = { TextButton(onClick = { show = false }) { Text("Отмена") } }
+    )
+}
+
+@Composable
+private fun RecurringRuleDialog(vm: FinanceViewModel, onError: (String) -> Unit, onDismiss: () -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var income by remember { mutableStateOf(false) }
+    var interval by remember { mutableStateOf("MONTH") }
+    var count by remember { mutableStateOf("1") }
+    var date by remember { mutableStateOf(SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date())) }
+    var note by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Повторяющаяся операция") },
+        text = { Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(!income, { income = false }, label = { Text("Расход") })
+                FilterChip(income, { income = true }, label = { Text("Доход") })
+            }
+            OutlinedTextField(title, { title = it }, label = { Text("Название") }, singleLine = true)
+            OutlinedTextField(amount, { amount = it }, label = { Text("Сумма, ₽") }, singleLine = true)
+            Text("Повторять", style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("DAY" to "Дни", "WEEK" to "Недели", "MONTH" to "Месяцы", "YEAR" to "Годы").forEach { (key, label) ->
+                    FilterChip(interval == key, { interval = key }, label = { Text(label) })
+                }
+            }
+            OutlinedTextField(count, { count = it }, label = { Text("Каждые N интервалов") }, singleLine = true)
+            OutlinedTextField(date, { date = it }, label = { Text("Первая дата ДД.ММ.ГГГГ") }, singleLine = true)
+            OutlinedTextField(note, { note = it }, label = { Text("Комментарий") })
+            Text("При запуске приложения просроченные повторения будут добавлены в план будущих операций.", style = MaterialTheme.typography.bodySmall)
+        } },
+        confirmButton = { TextButton(onClick = { vm.addRecurring(title, amount, income, interval, count, date, note, onError); onDismiss() }) { Text("Создать") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+    )
 }
