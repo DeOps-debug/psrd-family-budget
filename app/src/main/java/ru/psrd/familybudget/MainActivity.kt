@@ -170,7 +170,6 @@ private fun OverviewScreen(
             SummaryTile("Счета", accounts.size.toString(), Modifier.weight(1f))
             SummaryTile("Долги", debts.size.toString(), Modifier.weight(1f))
         }
-        if (BuildConfig.YANDEX_AD_UNIT_ID.isNotBlank()) YandexBanner()
         Text("Последние операции", style = MaterialTheme.typography.titleLarge)
         if (entries.isEmpty()) EmptyHint("Записей пока нет. Добавь первую операцию.") else
             entries.take(5).forEach { EntryRow(it, {}, false) }
@@ -326,7 +325,6 @@ private fun DebtsScreen(modifier: Modifier, debts: List<FinanceDebt>, vm: Financ
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Обязательства", style = MaterialTheme.typography.titleLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = { recurringDialog = true }) { Text("Повторение") }
                 Button(onClick = { show = true }) { Icon(Icons.Default.Add, null); Text("Добавить") }
             }
         }
