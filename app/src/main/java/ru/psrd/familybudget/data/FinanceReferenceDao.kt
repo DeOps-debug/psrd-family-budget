@@ -1,0 +1,46 @@
+package ru.psrd.familybudget.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface FinanceReferenceDao {
+    @Query("SELECT * FROM categories ORDER BY name COLLATE NOCASE")
+    fun observeCategories(): Flow<List<FinanceCategory>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveCategory(item: FinanceCategory)
+
+    @Query("DELETE FROM categories WHERE id = :id")
+    suspend fun deleteCategory(id: String)
+
+    @Query("SELECT * FROM accounts ORDER BY name COLLATE NOCASE")
+    fun observeAccounts(): Flow<List<FinanceAccount>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveAccount(item: FinanceAccount)
+
+    @Query("DELETE FROM accounts WHERE id = :id")
+    suspend fun deleteAccount(id: String)
+
+    @Query("SELECT * FROM debts ORDER BY updatedAt DESC")
+    fun observeDebts(): Flow<List<FinanceDebt>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveDebt(item: FinanceDebt)
+
+    @Query("DELETE FROM debts WHERE id = :id")
+    suspend fun deleteDebt(id: String)
+
+    @Query("SELECT * FROM goals ORDER BY updatedAt DESC")
+    fun observeGoals(): Flow<List<FinanceGoal>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveGoal(item: FinanceGoal)
+
+    @Query("DELETE FROM goals WHERE id = :id")
+    suspend fun deleteGoal(id: String)
+}
