@@ -15,7 +15,16 @@ android {
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
+    buildTypes {
+        debug {
+            buildConfigField("String", "YANDEX_AD_UNIT_ID", "\"demo-banner-yandex\"")
+        }
+        release {
+            val yandexUnit = providers.gradleProperty("YANDEX_AD_UNIT_ID").orElse("").get()
+            buildConfigField("String", "YANDEX_AD_UNIT_ID", "\"$yandexUnit\"")
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -40,6 +49,7 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("com.yandex.android:mobileads:8.7.1")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
