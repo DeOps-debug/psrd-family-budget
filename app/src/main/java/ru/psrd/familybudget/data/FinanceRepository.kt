@@ -53,8 +53,21 @@ class FinanceRepository(
     suspend fun markPlanPaid(plan: PlannedPayment) {
         if (plan.paid) return
         val now = System.currentTimeMillis()
-        dao.upsert(FinanceEntry(UUID.randomUUID().toString(), plan.title, plan.amountMinor, plan.kind, now, now, note = plan.note))
-        referenceDao.markPlanPaid(plan.id, now)
+        val changed = referenceDao.markPlanPaid(plan.id, now)
+        if (changed > 0) dao.upsert(FinanceEntry(UUID.randomUUID().toString(), plan.title, plan.amountMinor, plan.kind, now, now, note = plan.note))
+    }
+
+    suspend fun payDebt(debt: FinanceDebt, amountMinor: Long) {
+        require(amountMinor > 0 && amountMinor <= debt.remainingAmountMinor)
+        val now = System.currentTimeMillis()
+        val changed = referenceDao.reduceDebt(debt.id, amountMinor, now)
+        check(changed > 0) { "Debt balance changed" }
+        dao.upsert(FinanceEntry(UUID.randomUUID().toString(), "Платёж: " + debt.name, amountMinor, "EXPENSE", now, now, note = "Погашение обязательства"))
+    }
+
+    suspend fun addGoalSavings(goal: FinanceGoal, amountMinor: Long) {
+        require(amountMinor > 0)
+        referenceDao.addGoalSavings(goal.id, amountMinor, System.currentTimeMillis())
     }
 
     suspend fun addGoal(name: String, targetMinor: Long) {
