@@ -421,10 +421,10 @@ private fun PlanScreen(modifier: Modifier, plans: List<PlannedPayment>, vm: Fina
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(plan.title, style = MaterialTheme.typography.titleMedium)
-                            Text(if (plan.kind == "INCOME") "+\${money(plan.amountMinor)}" else "−\${money(plan.amountMinor)}",
+                            Text(if (plan.kind == "INCOME") "+${money(plan.amountMinor)}" else "−${money(plan.amountMinor)}",
                                 color = if (plan.kind == "INCOME") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                         }
-                        Text("Дата: \${SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date(plan.dueAt))}")
+                        Text("Дата: ${SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date(plan.dueAt))}")
                         if (plan.note.isNotBlank()) Text(plan.note, style = MaterialTheme.typography.bodySmall)
                         if (plan.paid) Text("Выполнено", color = MaterialTheme.colorScheme.primary)
                         else OutlinedButton(onClick = { vm.markPlanPaid(plan, onError) }) { Text("Отметить выполненным") }
