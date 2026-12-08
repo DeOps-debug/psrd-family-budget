@@ -15,6 +15,7 @@ class FinanceRepository(
     val accounts = referenceDao.observeAccounts()
     val debts = referenceDao.observeDebts()
     val goals = referenceDao.observeGoals()
+    val plans = referenceDao.observePlans()
 
     suspend fun add(title: String, amountMinor: Long, kind: String, categoryId: String?, accountId: String?, note: String) {
         require(title.isNotBlank())
@@ -41,6 +42,19 @@ class FinanceRepository(
         require(name.isNotBlank() && amountMinor > 0 && (paymentDay == null || paymentDay in 1..31))
         val now = System.currentTimeMillis()
         referenceDao.saveDebt(FinanceDebt(UUID.randomUUID().toString(), name.trim(), creditor.trim(), amountMinor, amountMinor, paymentDay, note.trim(), now))
+    }
+
+    suspend fun addPlan(title: String, amountMinor: Long, kind: String, dueAt: Long, note: String) {
+        require(title.isNotBlank() && amountMinor > 0 && (kind == "INCOME" || kind == "EXPENSE"))
+        val now = System.currentTimeMillis()
+        referenceDao.savePlan(PlannedPayment(UUID.randomUUID().toString(), title.trim(), amountMinor, kind, dueAt, note.trim(), false, now))
+    }
+
+    suspend fun markPlanPaid(plan: PlannedPayment) {
+        if (plan.paid) return
+        val now = System.currentTimeMillis()
+        dao.upsert(FinanceEntry(UUID.randomUUID().toString(), plan.title, plan.amountMinor, plan.kind, now, now, note = plan.note))
+        referenceDao.markPlanPaid(plan.id, now)
     }
 
     suspend fun addGoal(name: String, targetMinor: Long) {
