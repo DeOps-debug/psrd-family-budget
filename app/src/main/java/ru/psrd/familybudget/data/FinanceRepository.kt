@@ -17,12 +17,12 @@ class FinanceRepository(private val database: PsrdDatabase) {
     val goals = referenceDao.observeGoals()
     val plans = referenceDao.observePlans()
 
-    suspend fun add(title: String, amountMinor: Long, kind: String, categoryId: String?, accountId: String?, note: String) {
+    suspend fun add(title: String, amountMinor: Long, kind: String, categoryId: String?, accountId: String?, note: String, occurredAt: Long) {
         require(title.isNotBlank())
         require(amountMinor > 0)
         require(kind == "INCOME" || kind == "EXPENSE")
         val now = System.currentTimeMillis()
-        dao.upsert(FinanceEntry(UUID.randomUUID().toString(), title.trim(), amountMinor, kind, now, now,
+        dao.upsert(FinanceEntry(UUID.randomUUID().toString(), title.trim(), amountMinor, kind, occurredAt, now,
             categoryId = categoryId, accountId = accountId, note = note.trim()))
     }
 
