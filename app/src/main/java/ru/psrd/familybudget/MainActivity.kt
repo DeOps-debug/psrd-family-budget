@@ -6,16 +6,25 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import ru.psrd.familybudget.data.FinanceEntry
+import ru.psrd.familybudget.data.*
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -25,145 +34,287 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private enum class Section(val title: String) {
+    HOME("Обзор"), OPERATIONS("Операции"), DIRECTORY("Справочники"), DEBTS("Долги"), GOALS("Цели")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
-    var showEntry by remember { mutableStateOf(false) }
+    var section by remember { mutableStateOf(Section.HOME) }
+    var error by remember { mutableStateOf<String?>(null) }
     val entries by vm.entries.collectAsState()
     val balance by vm.balance.collectAsState()
-    var error by remember { mutableStateOf<String?>(null) }
+    val categories by vm.categories.collectAsState()
+    val accounts by vm.accounts.collectAsState()
+    val debts by vm.debts.collectAsState()
+    val goals by vm.goals.collectAsState()
+
     MaterialTheme {
         Scaffold(
-            topBar = { TopAppBar(title = {
-                Column {
-                    Text("ПСРД")
-                    Text("Семейный бюджет", style = MaterialTheme.typography.labelSmall)
-                }
-            }) },
-            floatingActionButton = {
-                FloatingActionButton(onClick = { showEntry = true }) {
-                    Icon(Icons.Default.Add, contentDescription = "Добавить запись")
+            topBar = { TopAppBar(title = { Column {
+                Text("ПСРД")
+                Text("Семейный бюджет", style = MaterialTheme.typography.labelSmall)
+            } }) },
+            bottomBar = {
+                NavigationBar {
+                    Section.values().forEach { item ->
+                        val icon = when (item) {
+                            Section.HOME -> Icons.Default.Home
+                            Section.OPERATIONS -> Icons.Default.ReceiptLong
+                            Section.DIRECTORY -> Icons.Default.Category
+                            Section.DEBTS -> Icons.Default.AccountBalanceWallet
+                            Section.GOALS -> Icons.Default.Flag
+                        }
+                        NavigationBarItem(
+                            selected = section == item,
+                            onClick = { section = item },
+                            icon = { Icon(icon, contentDescription = item.title) },
+                            label = { Text(item.title) }
+                        )
+                    }
                 }
             }
         ) { padding ->
-            if (showEntry) {
-                EntryForm(
-                    modifier = Modifier.padding(padding),
-                    onClose = { showEntry = false },
-                    onSave = { title, amount, income ->
-                        vm.add(title, amount, income) { error = it }
-                        showEntry = false
-                    }
-                )
-            } else {
-                HomeScreen(
-                    modifier = Modifier.padding(padding),
-                    balance = balance,
-                    entries = entries,
-                    onAdd = { showEntry = true },
-                    onDelete = vm::delete
-                )
+            when (section) {
+                Section.HOME -> OverviewScreen(Modifier.padding(padding), balance, entries, accounts, debts, goals) { section = Section.OPERATIONS }
+                Section.OPERATIONS -> OperationsScreen(Modifier.padding(padding), entries, categories, accounts, vm, { error = it })
+                Section.DIRECTORY -> DirectoryScreen(Modifier.padding(padding), categories, accounts, vm, { error = it })
+                Section.DEBTS -> DebtsScreen(Modifier.padding(padding), debts, vm, { error = it })
+                Section.GOALS -> GoalsScreen(Modifier.padding(padding), goals, vm, { error = it })
             }
             error?.let {
-                AlertDialog(
-                    onDismissRequest = { error = null },
+                AlertDialog(onDismissRequest = { error = null },
                     confirmButton = { TextButton(onClick = { error = null }) { Text("Понятно") } },
-                    title = { Text("Проверка записи") },
-                    text = { Text(it) }
-                )
+                    title = { Text("Не удалось сохранить") }, text = { Text(it) })
             }
         }
     }
 }
 
 @Composable
-private fun HomeScreen(
-    modifier: Modifier,
-    balance: Long,
-    entries: List<FinanceEntry>,
-    onAdd: () -> Unit,
-    onDelete: (String) -> Unit
+private fun OverviewScreen(
+    modifier: Modifier, balance: Long, entries: List<FinanceEntry>,
+    accounts: List<FinanceAccount>, debts: List<FinanceDebt>, goals: List<FinanceGoal>, onAdd: () -> Unit
 ) {
-    Column(modifier.fillMaxSize().padding(20.dp)) {
-        Text("Текущий баланс", style = MaterialTheme.typography.titleMedium)
-        Text(money(balance), style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(20.dp))
-        if (entries.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Пока нет записей", style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Создай свои категории и операции самостоятельно. Ничего не заполнено заранее.")
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = onAdd) { Text("Добавить первую запись") }
-                }
-            }
-        } else {
-            Text("История операций", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(8.dp))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(entries, key = { it.id }) { entry ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(entry.title, style = MaterialTheme.typography.titleMedium)
-                                Text(if (entry.kind == "INCOME") "Доход" else "Расход",
-                                    style = MaterialTheme.typography.bodySmall)
-                            }
-                            Text(
-                                (if (entry.kind == "INCOME") "+" else "−") + money(entry.amountMinor),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            TextButton(onClick = { onDelete(entry.id) }) { Text("Удалить") }
-                        }
-                    }
-                }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Text("Общий баланс", style = MaterialTheme.typography.titleMedium)
+                Text(money(balance), style = MaterialTheme.typography.headlineLarge)
+                Text("Сумма всех проведённых доходов и расходов", style = MaterialTheme.typography.bodySmall)
             }
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SummaryTile("Операции", entries.size.toString(), Modifier.weight(1f))
+            SummaryTile("Счета", accounts.size.toString(), Modifier.weight(1f))
+            SummaryTile("Долги", debts.size.toString(), Modifier.weight(1f))
+        }
+        Text("Последние операции", style = MaterialTheme.typography.titleLarge)
+        if (entries.isEmpty()) EmptyHint("Записей пока нет. Добавь первую операцию.") else
+            entries.take(5).forEach { EntryRow(it, {}, false) }
+        Text("Финансовые цели: ${goals.size}", style = MaterialTheme.typography.titleMedium)
+        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Добавить доход или расход") }
     }
 }
 
 @Composable
-private fun EntryForm(
-    modifier: Modifier,
-    onClose: () -> Unit,
-    onSave: (String, String, Boolean) -> Unit
+private fun SummaryTile(title: String, value: String, modifier: Modifier) {
+    Card(modifier) { Column(Modifier.padding(12.dp)) {
+        Text(title, style = MaterialTheme.typography.bodySmall)
+        Text(value, style = MaterialTheme.typography.titleLarge)
+    } }
+}
+
+@Composable
+private fun OperationsScreen(
+    modifier: Modifier, entries: List<FinanceEntry>, categories: List<FinanceCategory>,
+    accounts: List<FinanceAccount>, vm: FinanceViewModel, onError: (String) -> Unit
 ) {
     var kind by remember { mutableStateOf("Расход") }
     var title by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
-    Column(modifier.fillMaxSize().padding(20.dp)) {
-        Text("Новая запись", style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(16.dp))
+    var note by remember { mutableStateOf("") }
+    var categoryId by remember { mutableStateOf<String?>(null) }
+    var accountId by remember { mutableStateOf<String?>(null) }
+    Column(modifier.fillMaxSize().padding(16.dp)) {
+        Text("Новая операция", style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Доход", "Расход").forEach { value ->
-                FilterChip(selected = kind == value, onClick = { kind = value }, label = { Text(value) })
+            FilterChip(kind == "Доход", { kind = "Доход"; categoryId = null }, label = { Text("Доход") })
+            FilterChip(kind == "Расход", { kind = "Расход"; categoryId = null }, label = { Text("Расход") })
+        }
+        OutlinedTextField(title, { title = it }, label = { Text("Название операции") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(amount, { amount = it }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(note, { note = it }, label = { Text("Комментарий (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Text("Категория", style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(categoryId == null, { categoryId = null }, label = { Text("Без категории") })
+            categories.filter { it.kind == "BOTH" || it.kind == if (kind == "Доход") "INCOME" else "EXPENSE" }.forEach {
+                FilterChip(categoryId == it.id, { categoryId = it.id }, label = { Text(it.name) })
             }
         }
-        OutlinedTextField(
-            value = title, onValueChange = { title = it },
-            label = { Text("Название — введи сам") }, modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = amount, onValueChange = { amount = it },
-            label = { Text("Сумма в рублях") }, modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(16.dp))
-        Button(
-            onClick = { onSave(title, amount, kind == "Доход") },
-            enabled = title.isNotBlank() && amount.isNotBlank(),
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Сохранить") }
-        TextButton(onClick = onClose) { Text("Отмена") }
+        Text("Счёт", style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(accountId == null, { accountId = null }, label = { Text("Не выбран") })
+            accounts.forEach { FilterChip(accountId == it.id, { accountId = it.id }, label = { Text(it.name) }) }
+        }
+        Button(onClick = {
+            vm.add(title, amount, kind == "Доход", categoryId, accountId, note, onError)
+            title = ""; amount = ""; note = ""; categoryId = null; accountId = null
+        }, enabled = title.isNotBlank() && amount.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Сохранить операцию") }
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        Text("История операций", style = MaterialTheme.typography.titleLarge)
+        if (entries.isEmpty()) EmptyHint("История пока пустая") else
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(entries, key = { it.id }) { EntryRow(it, { vm.delete(it.id) }, true) }
+            }
     }
 }
 
-private fun money(minor: Long): String {
-    val value = minor / 100.0
-    return NumberFormat.getCurrencyInstance(Locale("ru", "RU")).format(value)
+@Composable
+private fun EntryRow(entry: FinanceEntry, onDelete: () -> Unit, allowDelete: Boolean) {
+    Card(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(entry.title, style = MaterialTheme.typography.titleMedium)
+                Text(SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("ru")).format(Date(entry.occurredAt)), style = MaterialTheme.typography.bodySmall)
+                if (entry.note.isNotBlank()) Text(entry.note, style = MaterialTheme.typography.bodySmall)
+            }
+            Text((if (entry.kind == "INCOME") "+" else "−") + money(entry.amountMinor),
+                color = if (entry.kind == "INCOME") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+            if (allowDelete) TextButton(onClick = onDelete) { Text("Удалить") }
+        }
+    }
 }
+
+@Composable
+private fun DirectoryScreen(
+    modifier: Modifier, categories: List<FinanceCategory>, accounts: List<FinanceAccount>,
+    vm: FinanceViewModel, onError: (String) -> Unit
+) {
+    var dialog by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf("EXPENSE") }
+    var opening by remember { mutableStateOf("0") }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Мои категории", style = MaterialTheme.typography.titleLarge)
+            Button(onClick = { dialog = "category"; name = "" }) { Icon(Icons.Default.Add, null); Text("Добавить") }
+        }
+        if (categories.isEmpty()) EmptyHint("Категории не созданы. Добавь свои — приложение ничего не заполняет за тебя.")
+        categories.forEach { ListItem(headlineContent = { Text(it.name) }, supportingContent = { Text(when(it.kind) { "INCOME" -> "Доходы"; "EXPENSE" -> "Расходы"; else -> "Доходы и расходы" }) }) }
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Мои счета", style = MaterialTheme.typography.titleLarge)
+            Button(onClick = { dialog = "account"; name = ""; opening = "0" }) { Icon(Icons.Default.Add, null); Text("Добавить") }
+        }
+        if (accounts.isEmpty()) EmptyHint("Счета пока не добавлены")
+        accounts.forEach { ListItem(headlineContent = { Text(it.name) }, supportingContent = { Text("Начальный остаток: ${money(it.openingBalanceMinor)}") }) }
+    }
+    if (dialog.isNotEmpty()) AlertDialog(
+        onDismissRequest = { dialog = "" },
+        title = { Text(if (dialog == "category") "Новая категория" else "Новый счёт") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true)
+            if (dialog == "category") {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(kind == "EXPENSE", { kind = "EXPENSE" }, label = { Text("Расход") })
+                    FilterChip(kind == "INCOME", { kind = "INCOME" }, label = { Text("Доход") })
+                    FilterChip(kind == "BOTH", { kind = "BOTH" }, label = { Text("Оба") })
+                }
+            } else OutlinedTextField(opening, { opening = it }, label = { Text("Начальный остаток, ₽") }, singleLine = true)
+        } },
+        confirmButton = { TextButton(onClick = {
+            if (dialog == "category") vm.addCategory(name, kind, onError) else vm.addAccount(name, opening, onError)
+            dialog = ""
+        }) { Text("Сохранить") } },
+        dismissButton = { TextButton(onClick = { dialog = "" }) { Text("Отмена") } }
+    )
+}
+
+@Composable
+private fun DebtsScreen(modifier: Modifier, debts: List<FinanceDebt>, vm: FinanceViewModel, onError: (String) -> Unit) {
+    var show by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var creditor by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var day by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    Column(modifier.fillMaxSize().padding(16.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Обязательства", style = MaterialTheme.typography.titleLarge)
+            Button(onClick = { show = true }) { Icon(Icons.Default.Add, null); Text("Добавить") }
+        }
+        if (debts.isEmpty()) EmptyHint("Долгов и обязательств пока нет. Добавляй только свои.")
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(debts, key = { it.id }) { debt ->
+                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
+                    Text(debt.name, style = MaterialTheme.typography.titleMedium)
+                    if (debt.creditor.isNotBlank()) Text(debt.creditor)
+                    Text("Остаток: ${money(debt.remainingAmountMinor)}")
+                    debt.paymentDay?.let { Text("День платежа: $it") }
+                } }
+            }
+        }
+    }
+    if (show) AlertDialog(
+        onDismissRequest = { show = false },
+        title = { Text("Новое обязательство") },
+        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text("Название") })
+            OutlinedTextField(creditor, { creditor = it }, label = { Text("Кому должны (необязательно)") })
+            OutlinedTextField(amount, { amount = it }, label = { Text("Сумма остатка, ₽") })
+            OutlinedTextField(day, { day = it }, label = { Text("День платежа 1–31 (необязательно)") })
+            OutlinedTextField(note, { note = it }, label = { Text("Примечание") })
+        } },
+        confirmButton = { TextButton(onClick = { vm.addDebt(name, creditor, amount, day, note, onError); show = false }) { Text("Сохранить") } },
+        dismissButton = { TextButton(onClick = { show = false }) { Text("Отмена") } }
+    )
+}
+
+@Composable
+private fun GoalsScreen(modifier: Modifier, goals: List<FinanceGoal>, vm: FinanceViewModel, onError: (String) -> Unit) {
+    var show by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var target by remember { mutableStateOf("") }
+    Column(modifier.fillMaxSize().padding(16.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Финансовые цели", style = MaterialTheme.typography.titleLarge)
+            Button(onClick = { show = true }) { Icon(Icons.Default.Add, null); Text("Добавить") }
+        }
+        if (goals.isEmpty()) EmptyHint("Целей пока нет. Создай цель и укажи сумму.")
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(goals, key = { it.id }) { goal ->
+                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
+                    Text(goal.name, style = MaterialTheme.typography.titleMedium)
+                    Text("Нужно накопить: ${money(goal.targetAmountMinor)}")
+                    LinearProgressIndicator(
+                        progress = { (goal.savedAmountMinor.toFloat() / goal.targetAmountMinor.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Накоплено: ${money(goal.savedAmountMinor)}")
+                } }
+            }
+        }
+    }
+    if (show) AlertDialog(
+        onDismissRequest = { show = false }, title = { Text("Новая цель") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text("Название цели") })
+            OutlinedTextField(target, { target = it }, label = { Text("Целевая сумма, ₽") })
+        } },
+        confirmButton = { TextButton(onClick = { vm.addGoal(name, target, onError); show = false }) { Text("Сохранить") } },
+        dismissButton = { TextButton(onClick = { show = false }) { Text("Отмена") } }
+    )
+}
+
+@Composable
+private fun EmptyHint(text: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun money(minor: Long): String =
+    NumberFormat.getCurrencyInstance(Locale("ru", "RU")).format(minor / 100.0)
