@@ -23,6 +23,10 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     val debts = repository.debts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val goals = repository.goals.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val plans = repository.plans.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val budgets = repository.budgets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val recurringRules = repository.recurringRules.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    init { viewModelScope.launch { runCatching { repository.processDueRecurring() } } }
 
     fun add(title: String, amount: String, income: Boolean, categoryId: String? = null, accountId: String? = null, note: String = "", date: String = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.ROOT).format(java.util.Date()), onError: (String) -> Unit) {
         val minor = parseMoney(amount)
@@ -97,6 +101,21 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { FinanceBackup.restore(getApplication(), uri, database) }
                 .onFailure { onError(it.message ?: "Не удалось восстановить резервную копию") }
         }
+    }
+
+
+    fun addBudget(name: String, categoryId: String?, amount: String, period: String, onError: (String) -> Unit) {
+        val minor = parseMoney(amount)
+        if (name.isBlank() || minor == null || minor <= 0) { onError("Укажи название и лимит больше нуля"); return }
+        viewModelScope.launch { runCatching { repository.addBudget(name, categoryId, minor, period) }.onFailure { onError("Не удалось сохранить бюджет") } }
+    }
+
+    fun addRecurring(title: String, amount: String, income: Boolean, interval: String, count: String, firstDate: String, note: String, onError: (String) -> Unit) {
+        val minor = parseMoney(amount)
+        val intervalCount = count.toIntOrNull()
+        val date = try { java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.ROOT).apply { isLenient = false }.parse(firstDate)?.time } catch (_: Exception) { null }
+        if (title.isBlank() || minor == null || minor <= 0 || intervalCount == null || intervalCount !in 1..365 || date == null) { onError("Проверь название, сумму, интервал и дату"); return }
+        viewModelScope.launch { runCatching { repository.addRecurringRule(title, minor, if (income) "INCOME" else "EXPENSE", interval, intervalCount, date, null, null, note) }.onFailure { onError("Не удалось создать повторение") } }
     }
 
     fun delete(id: String) { viewModelScope.launch { repository.delete(id) } }
