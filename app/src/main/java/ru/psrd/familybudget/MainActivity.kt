@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.*
@@ -39,7 +40,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Section(val title: String) {
-    HOME("Обзор"), OPERATIONS("Операции"), DIRECTORY("Справочники"), DEBTS("Долги"), GOALS("Цели")
+    HOME("Обзор"), OPERATIONS("Операции"), PLAN("План"), DIRECTORY("Справочники"), DEBTS("Долги"), GOALS("Цели")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,6 +54,7 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
     val accounts by vm.accounts.collectAsState()
     val debts by vm.debts.collectAsState()
     val goals by vm.goals.collectAsState()
+    val plans by vm.plans.collectAsState()
 
     MaterialTheme {
         Scaffold(
@@ -66,6 +68,7 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
                         val icon = when (item) {
                             Section.HOME -> Icons.Default.Home
                             Section.OPERATIONS -> Icons.Default.ReceiptLong
+                            Section.PLAN -> Icons.Default.EventNote
                             Section.DIRECTORY -> Icons.Default.Category
                             Section.DEBTS -> Icons.Default.AccountBalanceWallet
                             Section.GOALS -> Icons.Default.Flag
@@ -83,6 +86,7 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
             when (section) {
                 Section.HOME -> OverviewScreen(Modifier.padding(padding), balance, entries, accounts, debts, goals) { section = Section.OPERATIONS }
                 Section.OPERATIONS -> OperationsScreen(Modifier.padding(padding), entries, categories, accounts, vm, { error = it })
+                Section.PLAN -> PlanScreen(Modifier.padding(padding), plans, vm, { error = it })
                 Section.DIRECTORY -> DirectoryScreen(Modifier.padding(padding), categories, accounts, vm, { error = it })
                 Section.DEBTS -> DebtsScreen(Modifier.padding(padding), debts, vm, { error = it })
                 Section.GOALS -> GoalsScreen(Modifier.padding(padding), goals, vm, { error = it })
@@ -345,4 +349,59 @@ private fun money(minor: Long): String =
 private fun csv(value: String): String {
     val quote = 34.toChar().toString()
     return quote + value.replace(quote, quote + quote) + quote
+}
+
+
+@Composable
+private fun PlanScreen(modifier: Modifier, plans: List<PlannedPayment>, vm: FinanceViewModel, onError: (String) -> Unit) {
+    var show by remember { mutableStateOf(false) }
+    var kind by remember { mutableStateOf("Расход") }
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date())) }
+    var note by remember { mutableStateOf("") }
+    Column(modifier.fillMaxSize().padding(16.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("План доходов и расходов", style = MaterialTheme.typography.titleLarge)
+            Button(onClick = { show = true }) { Icon(Icons.Default.Add, null); Text("Добавить") }
+        }
+        Text("Запланированные операции не меняют текущий баланс, пока ты не отметишь их выполненными.", style = MaterialTheme.typography.bodySmall)
+        if (plans.isEmpty()) EmptyHint("План пока пуст. Добавь ожидаемый доход или будущий платёж.")
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(plans, key = { it.id }) { plan ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(plan.title, style = MaterialTheme.typography.titleMedium)
+                            Text(if (plan.kind == "INCOME") "+\${money(plan.amountMinor)}" else "−\${money(plan.amountMinor)}",
+                                color = if (plan.kind == "INCOME") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                        }
+                        Text("Дата: \${SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date(plan.dueAt))}")
+                        if (plan.note.isNotBlank()) Text(plan.note, style = MaterialTheme.typography.bodySmall)
+                        if (plan.paid) Text("Выполнено", color = MaterialTheme.colorScheme.primary)
+                        else OutlinedButton(onClick = { vm.markPlanPaid(plan, onError) }) { Text("Отметить выполненным") }
+                    }
+                }
+            }
+        }
+    }
+    if (show) AlertDialog(
+        onDismissRequest = { show = false },
+        title = { Text("Запланированная операция") },
+        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(kind == "Доход", { kind = "Доход" }, label = { Text("Доход") })
+                FilterChip(kind == "Расход", { kind = "Расход" }, label = { Text("Расход") })
+            }
+            OutlinedTextField(title, { title = it }, label = { Text("Название") })
+            OutlinedTextField(amount, { amount = it }, label = { Text("Сумма, ₽") })
+            OutlinedTextField(date, { date = it }, label = { Text("Дата ДД.ММ.ГГГГ") })
+            OutlinedTextField(note, { note = it }, label = { Text("Комментарий") })
+        } },
+        confirmButton = { TextButton(onClick = {
+            vm.addPlan(title, amount, kind == "Доход", date, note, onError)
+            show = false; title = ""; amount = ""; note = ""
+        }) { Text("Сохранить") } },
+        dismissButton = { TextButton(onClick = { show = false }) { Text("Отмена") } }
+    )
 }
