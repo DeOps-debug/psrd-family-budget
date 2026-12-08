@@ -58,4 +58,39 @@ interface FinanceReferenceDao {
 
     @Query("DELETE FROM goals WHERE id = :id")
     suspend fun deleteGoal(id: String)
+    @Query("SELECT * FROM categories")
+    suspend fun allCategories(): List<FinanceCategory>
+    @Query("DELETE FROM categories")
+    suspend fun clearCategories()
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCategories(items: List<FinanceCategory>)
+
+    @Query("SELECT * FROM accounts")
+    suspend fun allAccounts(): List<FinanceAccount>
+    @Query("DELETE FROM accounts")
+    suspend fun clearAccounts()
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAccounts(items: List<FinanceAccount>)
+
+    @Query("SELECT * FROM debts")
+    suspend fun allDebts(): List<FinanceDebt>
+    @Query("DELETE FROM debts")
+    suspend fun clearDebts()
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDebts(items: List<FinanceDebt>)
+
+    @Query("SELECT * FROM goals")
+    suspend fun allGoals(): List<FinanceGoal>
+    @Query("DELETE FROM goals")
+    suspend fun clearGoals()
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGoals(items: List<FinanceGoal>)
+
+    @Query("SELECT * FROM planned_payments")
+    suspend fun allPlans(): List<PlannedPayment>
+    @Query("DELETE FROM planned_payments")
+    suspend fun clearPlans()
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPlans(items: List<PlannedPayment>)
+
 }
