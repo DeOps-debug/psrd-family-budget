@@ -8,28 +8,61 @@ import ru.psrd.familybudget.data.PsrdDatabase
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
 
 class FinanceViewModel(app: Application) : AndroidViewModel(app) {
-    private val repository = FinanceRepository(PsrdDatabase.get(app).financeEntryDao())
+    private val database = PsrdDatabase.get(app)
+    private val repository = FinanceRepository(database.financeEntryDao(), database.referenceDao())
+
     val entries = repository.entries.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val balance = repository.balance.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+    val categories = repository.categories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val accounts = repository.accounts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val debts = repository.debts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val goals = repository.goals.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun add(title: String, amount: String, income: Boolean, onError: (String) -> Unit) {
-        val normalized = amount.trim().replace(',', '.')
-        val value = normalized.toBigDecimalOrNull()
-        if (title.isBlank() || value == null || value <= java.math.BigDecimal.ZERO) {
-            onError("Укажи название и положительную сумму")
+    fun add(title: String, amount: String, income: Boolean, categoryId: String? = null, accountId: String? = null, note: String = "", onError: (String) -> Unit) {
+        val minor = parseMoney(amount)
+        if (title.isBlank() || minor == null || minor <= 0) {
+            onError("Укажи название и положительную сумму (до двух знаков после запятой)")
             return
         }
-        val minor = try { value.movePointRight(2).longValueExact() }
-        catch (_: Exception) { onError("Слишком большая или точная сумма"); return }
         viewModelScope.launch {
-            runCatching { repository.add(title, minor, if (income) "INCOME" else "EXPENSE") }
-                .onFailure { onError("Не удалось сохранить запись") }
+            runCatching { repository.add(title, minor, if (income) "INCOME" else "EXPENSE", categoryId, accountId, note) }
+                .onFailure { onError("Не удалось сохранить операцию: проверь сумму и данные") }
         }
     }
 
-    fun delete(id: String) {
-        viewModelScope.launch { repository.delete(id) }
+    fun addCategory(name: String, kind: String, onError: (String) -> Unit) {
+        viewModelScope.launch { runCatching { repository.addCategory(name, kind) }.onFailure { onError("Не удалось создать категорию") } }
     }
+
+    fun addAccount(name: String, openingBalance: String, onError: (String) -> Unit) {
+        val amount = parseMoney(openingBalance.ifBlank { "0" })
+        if (name.isBlank() || amount == null) { onError("Проверь название и начальный остаток"); return }
+        viewModelScope.launch { runCatching { repository.addAccount(name, amount) }.onFailure { onError("Не удалось создать счёт") } }
+    }
+
+    fun addDebt(name: String, creditor: String, amount: String, paymentDay: String, note: String, onError: (String) -> Unit) {
+        val minor = parseMoney(amount)
+        val day = paymentDay.toIntOrNull()
+        if (name.isBlank() || minor == null || minor <= 0 || (paymentDay.isNotBlank() && (day == null || day !in 1..31))) {
+            onError("Проверь название, сумму и день платежа (1–31)"); return
+        }
+        viewModelScope.launch { runCatching { repository.addDebt(name, creditor, minor, day, note) }.onFailure { onError("Не удалось сохранить обязательство") } }
+    }
+
+    fun addGoal(name: String, target: String, onError: (String) -> Unit) {
+        val minor = parseMoney(target)
+        if (name.isBlank() || minor == null || minor <= 0) { onError("Укажи цель и сумму больше нуля"); return }
+        viewModelScope.launch { runCatching { repository.addGoal(name, minor) }.onFailure { onError("Не удалось сохранить цель") } }
+    }
+
+    fun delete(id: String) { viewModelScope.launch { repository.delete(id) } }
+
+    private fun parseMoney(raw: String): Long? = try {
+        raw.trim().replace(" ", "").replace(',', '.').toBigDecimalOrNull()
+            ?.takeIf { it > BigDecimal.ZERO || it.compareTo(BigDecimal.ZERO) == 0 }
+            ?.movePointRight(2)?.longValueExact()
+    } catch (_: Exception) { null }
 }
