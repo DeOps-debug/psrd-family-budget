@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import android.net.Uri
+import ru.psrd.familybudget.data.FinanceBackup
 
 class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     private val database = PsrdDatabase.get(app)
@@ -81,6 +83,20 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
         val minor = parseMoney(target)
         if (name.isBlank() || minor == null || minor <= 0) { onError("Укажи цель и сумму больше нуля"); return }
         viewModelScope.launch { runCatching { repository.addGoal(name, minor) }.onFailure { onError("Не удалось сохранить цель") } }
+    }
+
+    fun exportBackup(uri: Uri, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching { FinanceBackup.export(getApplication(), uri, database) }
+                .onFailure { onError("Не удалось создать резервную копию") }
+        }
+    }
+
+    fun restoreBackup(uri: Uri, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching { FinanceBackup.restore(getApplication(), uri, database) }
+                .onFailure { onError(it.message ?: "Не удалось восстановить резервную копию") }
+        }
     }
 
     fun delete(id: String) { viewModelScope.launch { repository.delete(id) } }
