@@ -1,6 +1,7 @@
 package ru.psrd.familybudget
 
 import android.os.Bundle
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -84,7 +85,7 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
             }
         ) { padding ->
             when (section) {
-                Section.HOME -> OverviewScreen(Modifier.padding(padding), balance, entries, accounts, debts, goals) { section = Section.OPERATIONS }
+                Section.HOME -> OverviewScreen(Modifier.padding(padding), balance, entries, accounts, debts, goals, { section = Section.OPERATIONS }, { uri -> vm.exportBackup(uri) { error = it } }, { uri -> vm.restoreBackup(uri) { error = it } })
                 Section.OPERATIONS -> OperationsScreen(Modifier.padding(padding), entries, categories, accounts, vm, { error = it })
                 Section.PLAN -> PlanScreen(Modifier.padding(padding), plans, vm, { error = it })
                 Section.DIRECTORY -> DirectoryScreen(Modifier.padding(padding), categories, accounts, vm, { error = it })
@@ -103,9 +104,17 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
 @Composable
 private fun OverviewScreen(
     modifier: Modifier, balance: Long, entries: List<FinanceEntry>,
-    accounts: List<FinanceAccount>, debts: List<FinanceDebt>, goals: List<FinanceGoal>, onAdd: () -> Unit
+    accounts: List<FinanceAccount>, debts: List<FinanceDebt>, goals: List<FinanceGoal>, onAdd: () -> Unit,
+    onExportBackup: (Uri) -> Unit, onImportBackup: (Uri) -> Unit
 ) {
     val context = LocalContext.current
+    var restoreUri by remember { mutableStateOf<Uri?>(null) }
+    val backupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) onExportBackup(uri)
+    }
+    val backupImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) restoreUri = uri
+    }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) {
             runCatching {
@@ -142,6 +151,21 @@ private fun OverviewScreen(
         OutlinedButton(onClick = { exportLauncher.launch("psrd-operations.csv") }, modifier = Modifier.fillMaxWidth()) {
             Text("Экспортировать историю в CSV")
         }
+        OutlinedButton(onClick = { backupExportLauncher.launch("psrd-backup.json") }, modifier = Modifier.fillMaxWidth()) {
+            Text("Создать полную резервную копию")
+        }
+        OutlinedButton(onClick = { backupImportLauncher.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Восстановить из копии")
+        }
+    }
+    restoreUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { restoreUri = null },
+            title = { Text("Восстановить данные?") },
+            text = { Text("Текущие записи на этом устройстве будут заменены данными из резервной копии. Перед продолжением убедись, что выбрал нужный файл.") },
+            confirmButton = { TextButton(onClick = { onImportBackup(uri); restoreUri = null }) { Text("Восстановить") } },
+            dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Отмена") } }
+        )
     }
 }
 
