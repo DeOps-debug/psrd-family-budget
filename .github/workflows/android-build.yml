@@ -8,7 +8,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -41,9 +41,6 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Run unit tests
-        run: gradle --no-daemon testDebugUnitTest --stacktrace
-
       - name: Assemble debug APK
         run: gradle --no-daemon assembleDebug --stacktrace
 
@@ -53,3 +50,6 @@ jobs:
           name: psrd-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest --stacktrace
