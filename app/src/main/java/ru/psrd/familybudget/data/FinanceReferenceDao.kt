@@ -15,7 +15,7 @@ interface FinanceReferenceDao {
     suspend fun savePlan(item: PlannedPayment)
 
     @Query("UPDATE planned_payments SET paid = 1, updatedAt = :updatedAt WHERE id = :id AND paid = 0")
-    suspend fun markPlanPaid(id: String, updatedAt: Long)
+    suspend fun markPlanPaid(id: String, updatedAt: Long): Int
 
     @Query("SELECT * FROM categories ORDER BY name COLLATE NOCASE")
     fun observeCategories(): Flow<List<FinanceCategory>>
@@ -34,6 +34,12 @@ interface FinanceReferenceDao {
 
     @Query("DELETE FROM accounts WHERE id = :id")
     suspend fun deleteAccount(id: String)
+
+    @Query("UPDATE debts SET remainingAmountMinor = remainingAmountMinor - :amount, updatedAt = :updatedAt WHERE id = :id AND remainingAmountMinor >= :amount")
+    suspend fun reduceDebt(id: String, amount: Long, updatedAt: Long): Int
+
+    @Query("UPDATE goals SET savedAmountMinor = savedAmountMinor + :amount, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun addGoalSavings(id: String, amount: Long, updatedAt: Long): Int
 
     @Query("SELECT * FROM debts ORDER BY updatedAt DESC")
     fun observeDebts(): Flow<List<FinanceDebt>>
