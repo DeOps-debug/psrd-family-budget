@@ -165,6 +165,7 @@ private fun OverviewScreen(
             SummaryTile("Счета", accounts.size.toString(), Modifier.weight(1f))
             SummaryTile("Долги", debts.size.toString(), Modifier.weight(1f))
         }
+        if (BuildConfig.YANDEX_AD_UNIT_ID.isNotBlank()) YandexBanner()
         Text("Последние операции", style = MaterialTheme.typography.titleLarge)
         if (entries.isEmpty()) EmptyHint("Записей пока нет. Добавь первую операцию.") else
             entries.take(5).forEach { EntryRow(it, {}, false) }
