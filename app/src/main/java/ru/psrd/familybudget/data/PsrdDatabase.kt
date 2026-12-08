@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [FinanceEntry::class, FinanceCategory::class, FinanceAccount::class, FinanceDebt::class, FinanceGoal::class],
-    version = 2,
+    entities = [FinanceEntry::class, FinanceCategory::class, FinanceAccount::class, FinanceDebt::class, FinanceGoal::class, PlannedPayment::class],
+    version = 3,
     exportSchema = false
 )
 abstract class PsrdDatabase : RoomDatabase() {
@@ -29,6 +29,12 @@ abstract class PsrdDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS planned_payments (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, amountMinor INTEGER NOT NULL, kind TEXT NOT NULL, dueAt INTEGER NOT NULL, note TEXT NOT NULL, paid INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
+            }
+        }
+
         @Volatile private var INSTANCE: PsrdDatabase? = null
 
         fun get(context: Context): PsrdDatabase =
@@ -37,7 +43,7 @@ abstract class PsrdDatabase : RoomDatabase() {
                     context.applicationContext,
                     PsrdDatabase::class.java,
                     "psrd-local.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }
