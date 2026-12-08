@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -78,7 +80,22 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
     val budgets by vm.budgets.collectAsState()
     val recurringRules by vm.recurringRules.collectAsState()
 
-    MaterialTheme {
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = Color(0xFF6650A4),
+            onPrimary = Color.White,
+            secondary = Color(0xFF625B71),
+            background = Color(0xFFFFFBFE),
+            surface = Color(0xFFFFFBFE),
+            surfaceVariant = Color(0xFFECE6F0)
+        ),
+        shapes = MaterialTheme.shapes.copy(
+            extraLarge = RoundedCornerShape(24.dp),
+            large = RoundedCornerShape(20.dp),
+            medium = RoundedCornerShape(16.dp),
+            small = RoundedCornerShape(12.dp)
+        )
+    ) {
         Scaffold(
             topBar = { TopAppBar(
                 title = { Column {
