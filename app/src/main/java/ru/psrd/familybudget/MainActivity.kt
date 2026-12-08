@@ -162,6 +162,7 @@ private fun OperationsScreen(
     var title by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date())) }
     var categoryId by remember { mutableStateOf<String?>(null) }
     var accountId by remember { mutableStateOf<String?>(null) }
     Column(modifier.fillMaxSize().padding(16.dp)) {
@@ -173,6 +174,7 @@ private fun OperationsScreen(
         }
         OutlinedTextField(title, { title = it }, label = { Text("Название операции") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(amount, { amount = it }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(date, { date = it }, label = { Text("Дата ДД.ММ.ГГГГ") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(note, { note = it }, label = { Text("Комментарий (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Text("Категория", style = MaterialTheme.typography.labelLarge)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -187,8 +189,8 @@ private fun OperationsScreen(
             accounts.forEach { FilterChip(accountId == it.id, { accountId = it.id }, label = { Text(it.name) }) }
         }
         Button(onClick = {
-            vm.add(title, amount, kind == "Доход", categoryId, accountId, note, onError)
-            title = ""; amount = ""; note = ""; categoryId = null; accountId = null
+            vm.add(title, amount, kind == "Доход", categoryId, accountId, note, date, onError)
+            title = ""; amount = ""; note = ""; date = SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date()); categoryId = null; accountId = null
         }, enabled = title.isNotBlank() && amount.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Сохранить операцию") }
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         Text("История операций", style = MaterialTheme.typography.titleLarge)
