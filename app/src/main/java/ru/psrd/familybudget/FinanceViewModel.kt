@@ -12,7 +12,7 @@ import java.math.BigDecimal
 
 class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     private val database = PsrdDatabase.get(app)
-    private val repository = FinanceRepository(database.financeEntryDao(), database.referenceDao())
+    private val repository = FinanceRepository(database)
 
     val entries = repository.entries.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val balance = repository.balance.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
