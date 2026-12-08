@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -82,26 +83,51 @@ private fun PsrdApp(vm: FinanceViewModel = viewModel()) {
                 Text("ПСРД")
                 Text("Семейный бюджет", style = MaterialTheme.typography.labelSmall)
             } }) },
+            floatingActionButton = {
+                ExtendedFloatingActionButton(
+                    onClick = { section = Section.OPERATIONS },
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Добавить операцию") }
+                )
+            },
+            floatingActionButtonPosition = FabPosition.Center,
+            topBar = { TopAppBar(
+                title = { Column {
+                    Text("ПСРД")
+                    Text("Семейный бюджет", style = MaterialTheme.typography.labelSmall)
+                } },
+                actions = {
+                    var menuExpanded by remember { mutableStateOf(false) }
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Все разделы")
+                    }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        listOf(
+                            Section.PLAN, Section.DIRECTORY, Section.DEBTS, Section.GOALS,
+                            Section.BUDGETS, Section.RECEIPTS
+                        ).forEach { item ->
+                            DropdownMenuItem(
+                                text = { Text(item.title) },
+                                onClick = { section = item; menuExpanded = false }
+                            )
+                        }
+                    }
+                }
+            ) },
             bottomBar = {
                 NavigationBar {
-                    Section.values().forEach { item ->
+                    listOf(Section.HOME, Section.OPERATIONS, Section.CALENDAR, Section.ANALYTICS).forEach { item ->
                         val icon = when (item) {
                             Section.HOME -> Icons.Default.Home
                             Section.OPERATIONS -> Icons.Default.ReceiptLong
-                            Section.PLAN -> Icons.Default.EventNote
-                            Section.DIRECTORY -> Icons.Default.Category
-                            Section.DEBTS -> Icons.Default.AccountBalanceWallet
-                            Section.GOALS -> Icons.Default.Flag
-                            Section.ANALYTICS -> Icons.Default.Assessment
                             Section.CALENDAR -> Icons.Default.CalendarMonth
-                            Section.BUDGETS -> Icons.Default.Savings
-                            Section.RECEIPTS -> Icons.Default.QrCodeScanner
+                            else -> Icons.Default.Assessment
                         }
                         NavigationBarItem(
                             selected = section == item,
                             onClick = { section = item },
                             icon = { Icon(icon, contentDescription = item.title) },
-                            label = { Text(item.title) }
+                            label = { Text(item.title, maxLines = 1) }
                         )
                     }
                 }
