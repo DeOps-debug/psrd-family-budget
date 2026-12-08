@@ -307,7 +307,7 @@ private fun EntryRow(entry: FinanceEntry, onDelete: () -> Unit, allowDelete: Boo
             }
             Text((if (entry.kind == "INCOME") "+" else "−") + money(entry.amountMinor),
                 color = if (entry.kind == "INCOME") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-            if (allowDelete) TextButton(onClick = onDelete) { Text("Удалить") }
+            if (allowDelete) DeleteAction(onDelete)
         }
     }
 }
