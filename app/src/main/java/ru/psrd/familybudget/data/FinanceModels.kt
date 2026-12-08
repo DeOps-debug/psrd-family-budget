@@ -41,3 +41,15 @@ data class FinanceGoal(
     val targetDate: Long? = null,
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "planned_payments")
+data class PlannedPayment(
+    @PrimaryKey val id: String,
+    val title: String,
+    val amountMinor: Long,
+    val kind: String,
+    val dueAt: Long,
+    val note: String = "",
+    val paid: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis()
+)
