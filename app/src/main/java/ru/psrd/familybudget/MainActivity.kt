@@ -135,7 +135,7 @@ private fun OverviewScreen(
             Column(Modifier.padding(18.dp)) {
                 Text("Общий баланс", style = MaterialTheme.typography.titleMedium)
                 Text(money(balance), style = MaterialTheme.typography.headlineLarge)
-                Text("Сумма всех проведённых доходов и расходов", style = MaterialTheme.typography.bodySmall)
+                Text("Начальные остатки счетов + доходы − расходы", style = MaterialTheme.typography.bodySmall)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
