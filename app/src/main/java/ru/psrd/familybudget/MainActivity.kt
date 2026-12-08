@@ -310,14 +310,14 @@ private fun DirectoryScreen(
             Button(onClick = { dialog = "category"; name = "" }) { Icon(Icons.Default.Add, null); Text("Добавить") }
         }
         if (categories.isEmpty()) EmptyHint("Категории не созданы. Добавь свои — приложение ничего не заполняет за тебя.")
-        categories.forEach { ListItem(headlineContent = { Text(it.name) }, supportingContent = { Text(when(it.kind) { "INCOME" -> "Доходы"; "EXPENSE" -> "Расходы"; else -> "Доходы и расходы" }) }) }
+        categories.forEach { category -> ListItem(headlineContent = { Text(category.name) }, supportingContent = { Text(when(category.kind) { "INCOME" -> "Доходы"; "EXPENSE" -> "Расходы"; else -> "Доходы и расходы" }) }, trailingContent = { DeleteAction { vm.deleteCategory(category.id) } }) }
         HorizontalDivider()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Мои счета", style = MaterialTheme.typography.titleLarge)
             Button(onClick = { dialog = "account"; name = ""; opening = "0" }) { Icon(Icons.Default.Add, null); Text("Добавить") }
         }
         if (accounts.isEmpty()) EmptyHint("Счета пока не добавлены")
-        accounts.forEach { ListItem(headlineContent = { Text(it.name) }, supportingContent = { Text("Начальный остаток: ${money(it.openingBalanceMinor)}") }) }
+        accounts.forEach { account -> ListItem(headlineContent = { Text(account.name) }, supportingContent = { Text("Начальный остаток: ${money(account.openingBalanceMinor)}") }, trailingContent = { DeleteAction { vm.deleteAccount(account.id) } }) }
     }
     if (dialog.isNotEmpty()) AlertDialog(
         onDismissRequest = { dialog = "" },
@@ -366,6 +366,7 @@ private fun DebtsScreen(modifier: Modifier, debts: List<FinanceDebt>, vm: Financ
                     Text("Остаток: ${money(debt.remainingAmountMinor)}")
                     debt.paymentDay?.let { Text("День платежа: $it") }
                     if (debt.note.isNotBlank()) Text(debt.note, style = MaterialTheme.typography.bodySmall)
+                    DeleteAction { vm.deleteDebt(debt.id) }
                     if (debt.remainingAmountMinor > 0) OutlinedButton(onClick = { payDialog = true }) { Text("Внести платёж") }
                     else Text("Обязательство закрыто", color = MaterialTheme.colorScheme.primary)
                 } }
@@ -417,7 +418,10 @@ private fun GoalsScreen(modifier: Modifier, goals: List<FinanceGoal>, vm: Financ
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text("Накоплено: ${money(goal.savedAmountMinor)}")
-                    OutlinedButton(onClick = { contributionDialog = true }) { Text("Добавить к накоплениям") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(onClick = { contributionDialog = true }) { Text("Пополнить") }
+                        DeleteAction { vm.deleteGoal(goal.id) }
+                    }
                 } }
                 if (contributionDialog) AlertDialog(
                     onDismissRequest = { contributionDialog = false },
@@ -437,6 +441,20 @@ private fun GoalsScreen(modifier: Modifier, goals: List<FinanceGoal>, vm: Financ
         } },
         confirmButton = { TextButton(onClick = { vm.addGoal(name, target, onError); show = false }) { Text("Сохранить") } },
         dismissButton = { TextButton(onClick = { show = false }) { Text("Отмена") } }
+    )
+}
+
+
+@Composable
+private fun DeleteAction(onDelete: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    TextButton(onClick = { confirm = true }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Удалить запись?") },
+        text = { Text("Это действие нельзя отменить.") },
+        confirmButton = { TextButton(onClick = { onDelete(); confirm = false }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } }
     )
 }
 
@@ -486,8 +504,11 @@ private fun PlanScreen(modifier: Modifier, plans: List<PlannedPayment>, recurrin
                         }
                         Text("Дата: ${SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date(plan.dueAt))}")
                         if (plan.note.isNotBlank()) Text(plan.note, style = MaterialTheme.typography.bodySmall)
-                        if (plan.paid) Text("Выполнено", color = MaterialTheme.colorScheme.primary)
-                        else OutlinedButton(onClick = { vm.markPlanPaid(plan, onError) }) { Text("Отметить выполненным") }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            if (plan.paid) Text("Выполнено", color = MaterialTheme.colorScheme.primary)
+                            else OutlinedButton(onClick = { vm.markPlanPaid(plan, onError) }) { Text("Выполнить") }
+                            DeleteAction { vm.deletePlan(plan.id) }
+                        }
                     }
                 }
             }
@@ -498,7 +519,7 @@ private fun PlanScreen(modifier: Modifier, plans: List<PlannedPayment>, recurrin
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         Text("Повторяющиеся операции", style = MaterialTheme.typography.titleLarge)
         recurringRules.forEach { rule ->
-            ListItem(headlineContent = { Text(rule.title) }, supportingContent = { Text("${money(rule.amountMinor)} · ${when(rule.interval) { "DAY" -> "каждые дни"; "WEEK" -> "каждые недели"; "MONTH" -> "каждые месяцы"; else -> "каждые годы" }} · следующая дата ${SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date(rule.nextRunAt))}") }, trailingContent = { Text(if (rule.active) "Вкл." else "Выкл.") })
+            ListItem(headlineContent = { Text(rule.title) }, supportingContent = { Text("${money(rule.amountMinor)} · ${when(rule.interval) { "DAY" -> "каждые дни"; "WEEK" -> "каждые недели"; "MONTH" -> "каждые месяцы"; else -> "каждые годы" }} · следующая дата ${SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date(rule.nextRunAt))}") }, trailingContent = { Row(verticalAlignment = Alignment.CenterVertically) { Text(if (rule.active) "Вкл." else "Выкл."); DeleteAction { vm.deleteRecurringRule(rule.id) } } })
         }
     }
     if (show) AlertDialog(
@@ -659,7 +680,10 @@ private fun BudgetScreen(
             val ratio = spent.toDouble() / budget.amountMinor.toDouble()
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(budget.name, style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(budget.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        DeleteAction { vm.deleteBudget(budget.id) }
+                    }
                     Text((budget.categoryId?.let { id -> categories.firstOrNull { it.id == id }?.name } ?: "Все категории") + " · " + if (budget.period == "WEEK") "Неделя" else "Месяц")
                     Text("Потрачено: ${money(spent)} из ${money(budget.amountMinor)}")
                     LinearProgressIndicator(progress = { ratio.coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth(), color = if (ratio > 1) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
