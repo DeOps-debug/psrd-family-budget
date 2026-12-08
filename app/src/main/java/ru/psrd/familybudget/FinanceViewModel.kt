@@ -64,6 +64,18 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { repository.markPlanPaid(plan) }.onFailure { onError("Не удалось отметить платёж выполненным") } }
     }
 
+    fun payDebt(debt: ru.psrd.familybudget.data.FinanceDebt, amount: String, onError: (String) -> Unit) {
+        val minor = parseMoney(amount)
+        if (minor == null || minor <= 0 || minor > debt.remainingAmountMinor) { onError("Сумма должна быть больше нуля и не превышать остаток долга"); return }
+        viewModelScope.launch { runCatching { repository.payDebt(debt, minor) }.onFailure { onError("Не удалось провести платёж по долгу") } }
+    }
+
+    fun addGoalSavings(goal: ru.psrd.familybudget.data.FinanceGoal, amount: String, onError: (String) -> Unit) {
+        val minor = parseMoney(amount)
+        if (minor == null || minor <= 0) { onError("Укажи сумму больше нуля"); return }
+        viewModelScope.launch { runCatching { repository.addGoalSavings(goal, minor) }.onFailure { onError("Не удалось обновить накопления") } }
+    }
+
     fun addGoal(name: String, target: String, onError: (String) -> Unit) {
         val minor = parseMoney(target)
         if (name.isBlank() || minor == null || minor <= 0) { onError("Укажи цель и сумму больше нуля"); return }
