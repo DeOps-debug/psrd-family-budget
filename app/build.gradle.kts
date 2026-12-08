@@ -19,13 +19,6 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     buildTypes {
-        debug {
-            buildConfigField("String", "YANDEX_AD_UNIT_ID", "\"demo-banner-yandex\"")
-        }
-        release {
-            val yandexUnit = providers.gradleProperty("YANDEX_AD_UNIT_ID").orElse("").get()
-            buildConfigField("String", "YANDEX_AD_UNIT_ID", "\"$yandexUnit\"")
-        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -51,7 +44,6 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
-    implementation("com.yandex.android:mobileads:8.7.1")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     testImplementation("junit:junit:4.13.2")
