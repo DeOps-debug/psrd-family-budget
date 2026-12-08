@@ -276,12 +276,24 @@ private fun DebtsScreen(modifier: Modifier, debts: List<FinanceDebt>, vm: Financ
         if (debts.isEmpty()) EmptyHint("Долгов и обязательств пока нет. Добавляй только свои.")
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(debts, key = { it.id }) { debt ->
-                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
+                var payDialog by remember { mutableStateOf(false) }
+                var payment by remember { mutableStateOf("") }
+                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(debt.name, style = MaterialTheme.typography.titleMedium)
                     if (debt.creditor.isNotBlank()) Text(debt.creditor)
-                    Text("Остаток: ${money(debt.remainingAmountMinor)}")
+                    Text("Остаток: \${money(debt.remainingAmountMinor)}")
                     debt.paymentDay?.let { Text("День платежа: $it") }
+                    if (debt.note.isNotBlank()) Text(debt.note, style = MaterialTheme.typography.bodySmall)
+                    if (debt.remainingAmountMinor > 0) OutlinedButton(onClick = { payDialog = true }) { Text("Внести платёж") }
+                    else Text("Обязательство закрыто", color = MaterialTheme.colorScheme.primary)
                 } }
+                if (payDialog) AlertDialog(
+                    onDismissRequest = { payDialog = false },
+                    title = { Text("Погашение: \${debt.name}") },
+                    text = { OutlinedTextField(payment, { payment = it }, label = { Text("Сумма платежа, ₽") }) },
+                    confirmButton = { TextButton(onClick = { vm.payDebt(debt, payment, onError); payDialog = false }) { Text("Провести") } },
+                    dismissButton = { TextButton(onClick = { payDialog = false }) { Text("Отмена") } }
+                )
             }
         }
     }
@@ -313,15 +325,25 @@ private fun GoalsScreen(modifier: Modifier, goals: List<FinanceGoal>, vm: Financ
         if (goals.isEmpty()) EmptyHint("Целей пока нет. Создай цель и укажи сумму.")
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(goals, key = { it.id }) { goal ->
-                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
+                var contributionDialog by remember { mutableStateOf(false) }
+                var contribution by remember { mutableStateOf("") }
+                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(goal.name, style = MaterialTheme.typography.titleMedium)
-                    Text("Нужно накопить: ${money(goal.targetAmountMinor)}")
+                    Text("Нужно накопить: \${money(goal.targetAmountMinor)}")
                     LinearProgressIndicator(
                         progress = { (goal.savedAmountMinor.toFloat() / goal.targetAmountMinor.coerceAtLeast(1)).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text("Накоплено: ${money(goal.savedAmountMinor)}")
+                    Text("Накоплено: \${money(goal.savedAmountMinor)}")
+                    OutlinedButton(onClick = { contributionDialog = true }) { Text("Добавить к накоплениям") }
                 } }
+                if (contributionDialog) AlertDialog(
+                    onDismissRequest = { contributionDialog = false },
+                    title = { Text("Пополнение цели: \${goal.name}") },
+                    text = { OutlinedTextField(contribution, { contribution = it }, label = { Text("Сумма, ₽") }) },
+                    confirmButton = { TextButton(onClick = { vm.addGoalSavings(goal, contribution, onError); contributionDialog = false }) { Text("Добавить") } },
+                    dismissButton = { TextButton(onClick = { contributionDialog = false }) { Text("Отмена") } }
+                )
             }
         }
     }
