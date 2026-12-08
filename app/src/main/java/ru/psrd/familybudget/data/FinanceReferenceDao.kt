@@ -8,6 +8,30 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FinanceReferenceDao {
+    @Query("SELECT * FROM budget_limits ORDER BY name COLLATE NOCASE")
+    fun observeBudgets(): Flow<List<BudgetLimit>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveBudget(item: BudgetLimit)
+    @Query("SELECT * FROM budget_limits")
+    suspend fun allBudgets(): List<BudgetLimit>
+    @Query("DELETE FROM budget_limits")
+    suspend fun clearBudgets()
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBudgets(items: List<BudgetLimit>)
+
+    @Query("SELECT * FROM recurring_rules ORDER BY active DESC, nextRunAt ASC")
+    fun observeRecurringRules(): Flow<List<RecurringRule>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveRecurringRule(item: RecurringRule)
+    @Query("SELECT * FROM recurring_rules")
+    suspend fun allRecurringRules(): List<RecurringRule>
+    @Query("DELETE FROM recurring_rules")
+    suspend fun clearRecurringRules()
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRecurringRules(items: List<RecurringRule>)
+    @Query("UPDATE recurring_rules SET nextRunAt = :nextRunAt, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun advanceRecurringRule(id: String, nextRunAt: Long, updatedAt: Long): Int
+
     @Query("SELECT * FROM planned_payments ORDER BY paid ASC, dueAt ASC")
     fun observePlans(): Flow<List<PlannedPayment>>
 
