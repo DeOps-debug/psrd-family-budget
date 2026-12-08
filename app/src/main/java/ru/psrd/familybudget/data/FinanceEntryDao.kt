@@ -19,4 +19,7 @@ interface FinanceEntryDao {
 
     @Query("UPDATE finance_entries SET deleted = 1, updatedAt = :updatedAt WHERE id = :id")
     suspend fun softDelete(id: String, updatedAt: Long)
+
+    @Query("SELECT COALESCE(SUM(CASE WHEN kind = 'INCOME' THEN amountMinor ELSE -amountMinor END), 0) FROM finance_entries WHERE deleted = 0 AND occurredAt >= :from AND occurredAt < :until")
+    fun balanceForPeriod(from: Long, until: Long): Flow<Long>
 }
