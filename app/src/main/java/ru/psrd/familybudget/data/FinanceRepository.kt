@@ -30,6 +30,13 @@ class FinanceRepository(private val database: PsrdDatabase) {
     }
 
     suspend fun delete(id: String) = dao.softDelete(id, System.currentTimeMillis())
+    suspend fun deleteCategory(id: String) = referenceDao.deleteCategory(id)
+    suspend fun deleteAccount(id: String) = referenceDao.deleteAccount(id)
+    suspend fun deleteDebt(id: String) = referenceDao.deleteDebt(id)
+    suspend fun deleteGoal(id: String) = referenceDao.deleteGoal(id)
+    suspend fun deletePlan(id: String) = referenceDao.deletePlan(id)
+    suspend fun deleteBudget(id: String) = referenceDao.deleteBudget(id)
+    suspend fun deleteRecurringRule(id: String) = referenceDao.deleteRecurringRule(id)
 
     suspend fun addCategory(name: String, kind: String) {
         require(name.isNotBlank() && (kind == "INCOME" || kind == "EXPENSE" || kind == "BOTH"))
