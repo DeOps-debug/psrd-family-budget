@@ -3,6 +3,7 @@ package ru.psrd.familybudget.data
 import java.util.UUID
 import kotlinx.coroutines.flow.combine
 import androidx.room.withTransaction
+import java.util.Calendar
 
 class FinanceRepository(private val database: PsrdDatabase) {
     private val dao = database.financeEntryDao()
@@ -16,6 +17,8 @@ class FinanceRepository(private val database: PsrdDatabase) {
     val debts = referenceDao.observeDebts()
     val goals = referenceDao.observeGoals()
     val plans = referenceDao.observePlans()
+    val budgets = referenceDao.observeBudgets()
+    val recurringRules = referenceDao.observeRecurringRules()
 
     suspend fun add(title: String, amountMinor: Long, kind: String, categoryId: String?, accountId: String?, note: String, occurredAt: Long) {
         require(title.isNotBlank())
@@ -69,6 +72,45 @@ class FinanceRepository(private val database: PsrdDatabase) {
     suspend fun addGoalSavings(goal: FinanceGoal, amountMinor: Long) {
         require(amountMinor > 0)
         referenceDao.addGoalSavings(goal.id, amountMinor, System.currentTimeMillis())
+    }
+
+
+    suspend fun addBudget(name: String, categoryId: String?, amountMinor: Long, period: String) {
+        require(name.isNotBlank() && amountMinor > 0 && period in listOf("MONTH", "WEEK"))
+        referenceDao.saveBudget(BudgetLimit(UUID.randomUUID().toString(), name.trim(), categoryId, amountMinor, period))
+    }
+
+    suspend fun addRecurringRule(title: String, amountMinor: Long, kind: String, interval: String, intervalCount: Int, firstRunAt: Long, categoryId: String?, accountId: String?, note: String) {
+        require(title.isNotBlank() && amountMinor > 0 && kind in listOf("INCOME", "EXPENSE"))
+        require(interval in listOf("DAY", "WEEK", "MONTH", "YEAR") && intervalCount in 1..365)
+        referenceDao.saveRecurringRule(RecurringRule(UUID.randomUUID().toString(), title.trim(), amountMinor, kind, interval, intervalCount, firstRunAt, categoryId, accountId, note.trim()))
+    }
+
+    suspend fun processDueRecurring(now: Long = System.currentTimeMillis()) = database.withTransaction {
+        val rules = referenceDao.allRecurringRules().filter { it.active && it.nextRunAt <= now }
+        rules.forEach { rule ->
+            var next = rule.nextRunAt
+            var generated = 0
+            while (next <= now && generated < 120) {
+                val paymentId = UUID.randomUUID().toString()
+                referenceDao.savePlan(PlannedPayment(paymentId, rule.title, rule.amountMinor, rule.kind, next, rule.note))
+                next = advanceDate(next, rule.interval, rule.intervalCount)
+                generated++
+            }
+            referenceDao.advanceRecurringRule(rule.id, next, now)
+        }
+    }
+
+    private fun advanceDate(timestamp: Long, interval: String, count: Int): Long {
+        val calendar = Calendar.getInstance().apply { timeInMillis = timestamp }
+        val field = when (interval) {
+            "DAY" -> Calendar.DAY_OF_YEAR
+            "WEEK" -> Calendar.WEEK_OF_YEAR
+            "MONTH" -> Calendar.MONTH
+            else -> Calendar.YEAR
+        }
+        calendar.add(field, count)
+        return calendar.timeInMillis
     }
 
     suspend fun addGoal(name: String, targetMinor: Long) {
