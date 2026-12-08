@@ -42,7 +42,7 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addAccount(name: String, openingBalance: String, onError: (String) -> Unit) {
-        val amount = parseMoney(openingBalance.ifBlank { "0" })
+        val amount = parseSignedMoney(openingBalance.ifBlank { "0" })
         if (name.isBlank() || amount == null) { onError("Проверь название и начальный остаток"); return }
         viewModelScope.launch { runCatching { repository.addAccount(name, amount) }.onFailure { onError("Не удалось создать счёт") } }
     }
@@ -100,6 +100,11 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(id: String) { viewModelScope.launch { repository.delete(id) } }
+
+    private fun parseSignedMoney(raw: String): Long? = try {
+        raw.trim().replace(" ", "").replace(',', '.').toBigDecimalOrNull()
+            ?.movePointRight(2)?.longValueExact()
+    } catch (_: Exception) { null }
 
     private fun parseMoney(raw: String): Long? = try {
         raw.trim().replace(" ", "").replace(',', '.').toBigDecimalOrNull()
