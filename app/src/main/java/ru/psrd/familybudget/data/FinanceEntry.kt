@@ -2,6 +2,7 @@ package ru.psrd.familybudget.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import androidx.room.ColumnInfo
 
 @Entity(tableName = "finance_entries")
 data class FinanceEntry(
@@ -14,5 +15,5 @@ data class FinanceEntry(
     val deleted: Boolean = false,
     val categoryId: String? = null,
     val accountId: String? = null,
-    val note: String = ""
+    @ColumnInfo(defaultValue = "''") val note: String = ""
 )
