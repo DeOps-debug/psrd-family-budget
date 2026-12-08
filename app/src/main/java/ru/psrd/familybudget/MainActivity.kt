@@ -529,16 +529,22 @@ private fun PlanScreen(modifier: Modifier, plans: List<PlannedPayment>, recurrin
                     }
                 }
             }
+            if (recurringRules.isNotEmpty()) {
+                item {
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    Text("Повторяющиеся операции", style = MaterialTheme.typography.titleLarge)
+                }
+                items(recurringRules, key = { "recurring-${it.id}" }) { rule ->
+                    ListItem(
+                        headlineContent = { Text(rule.title) },
+                        supportingContent = { Text("${money(rule.amountMinor)} · ${when(rule.interval) { "DAY" -> "каждые дни"; "WEEK" -> "каждые недели"; "MONTH" -> "каждые месяцы"; else -> "каждые годы" }} · следующая дата ${SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date(rule.nextRunAt))}") },
+                        trailingContent = { Row(verticalAlignment = Alignment.CenterVertically) { Text(if (rule.active) "Вкл." else "Выкл."); DeleteAction { vm.deleteRecurringRule(rule.id) } } }
+                    )
+                }
+            }
         }
     }
     if (recurringDialog) RecurringRuleDialog(vm, onError, { recurringDialog = false })
-    if (recurringRules.isNotEmpty()) {
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        Text("Повторяющиеся операции", style = MaterialTheme.typography.titleLarge)
-        recurringRules.forEach { rule ->
-            ListItem(headlineContent = { Text(rule.title) }, supportingContent = { Text("${money(rule.amountMinor)} · ${when(rule.interval) { "DAY" -> "каждые дни"; "WEEK" -> "каждые недели"; "MONTH" -> "каждые месяцы"; else -> "каждые годы" }} · следующая дата ${SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date(rule.nextRunAt))}") }, trailingContent = { Row(verticalAlignment = Alignment.CenterVertically) { Text(if (rule.active) "Вкл." else "Выкл."); DeleteAction { vm.deleteRecurringRule(rule.id) } } })
-        }
-    }
     if (show) AlertDialog(
         onDismissRequest = { show = false },
         title = { Text("Запланированная операция") },
